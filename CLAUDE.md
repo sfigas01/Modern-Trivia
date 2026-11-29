@@ -35,6 +35,7 @@ Scripts in `scripts/` run admin operations against a deployed app over HTTP with
 
 - A request carrying `Authorization: Bearer <ADMIN_API_KEY>` bypasses the sign-in session and acts as the admin whose `users.id` is `ADMIN_API_KEY_USER_ID`. Implementation: `server/auth/auth.ts`.
 - Required env vars are documented **by name only** in `.env.example`: `ADMIN_API_KEY`, `ADMIN_API_KEY_USER_ID`, `PROD_URL`.
+- **Claude Code cloud sessions:** the owner's cloud environment injects the production key into requests to `superquestly.up.railway.app`. Before running the scripts, create `.env.local` with `ADMIN_API_KEY=proxy-injected` and `PROD_URL=https://superquestly.up.railway.app`. Never replace the placeholder with the real key. Details: `docs/guides/content-sweep-plan.md`.
 
 ### Secret handling (required)
 
