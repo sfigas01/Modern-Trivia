@@ -15,7 +15,8 @@ export type HoldReason =
   | 'quote_not_in_article'
   | 'time_sensitive'
   | 'no_articles_found'
-  | 'check_failed';
+  | 'check_failed'
+  | 'edited_after_check';
 
 /** Plain-language hold reasons for the review screen. None of them reveals the answer. */
 export const HOLD_REASON_TEXT: Record<HoldReason, string> = {
@@ -24,6 +25,7 @@ export const HOLD_REASON_TEXT: Record<HoldReason, string> = {
   time_sensitive: 'The claim can change over time (a record, "current", "first", a recent date).',
   no_articles_found: 'No matching Wikipedia article was found.',
   check_failed: 'The check could not run.',
+  edited_after_check: 'The question was edited after the Wikipedia check.',
 };
 
 /**
@@ -62,4 +64,42 @@ export function storedHoldReasons(aiAnalysis: unknown): HoldReason[] {
 /** Only a verified question may be promoted without a source check. */
 export function requiresSourceCheck(aiAnalysis: unknown): boolean {
   return stagingEvidenceStatus(aiAnalysis) !== 'pass';
+}
+
+/** Question fields the check read. Editing any of them makes a stored result out of date. */
+export const EVIDENCE_CHECKED_FIELDS = [
+  'question',
+  'answer',
+  'acceptableAnswers',
+  'explanation',
+  'sourceUrl',
+] as const;
+
+/**
+ * After an edit to a checked field, the stored result no longer describes the question, so a
+ * "pass" must not allow a blind promote. Returns the updated `aiAnalysis` with the decision set
+ * to "hold" (reason `edited_after_check`), or null when nothing needs to change. The old evidence
+ * is kept for reference behind the reveal.
+ */
+export function invalidateEvidenceAfterEdit(
+  aiAnalysis: unknown,
+  changedFields: readonly string[],
+  now: Date = new Date()
+): Record<string, unknown> | null {
+  const evidence = storedEvidence(aiAnalysis);
+  if (!evidence) return null;
+  const checked: readonly string[] = EVIDENCE_CHECKED_FIELDS;
+  if (!changedFields.some((field) => checked.includes(field))) return null;
+  const reasons = Array.isArray(evidence.holdReasons) ? evidence.holdReasons : [];
+  return {
+    ...(aiAnalysis as Record<string, unknown>),
+    evidence: {
+      ...evidence,
+      decision: 'hold',
+      holdReasons: reasons.includes('edited_after_check')
+        ? reasons
+        : [...reasons, 'edited_after_check'],
+      editedAfterCheckAt: now.toISOString(),
+    },
+  };
 }

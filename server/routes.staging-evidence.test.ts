@@ -290,3 +290,81 @@ describe('POST /api/staging/:id/promote — no blind promote (STE-308)', () => {
     expect(dbMocks.update).not.toHaveBeenCalled();
   });
 });
+
+describe('question edits invalidate a stored check (STE-308)', () => {
+  type SetArg = { aiAnalysis?: { evidence: QuestionEvidence & { editedAfterCheckAt?: string } } };
+
+  it('PATCH /api/questions/:id turns a pass into a hold when the answer changes', async () => {
+    dbMocks.select
+      .mockReturnValueOnce(createQueryMock([adminRole]))
+      .mockReturnValueOnce(createQueryMock([{ aiAnalysis: { evidence: evidence('pass') } }]));
+    const updateQuery = createQueryMock([{ id: 'q-1' }]);
+    dbMocks.update.mockReturnValue(updateQuery);
+
+    await request(await buildTestApp())
+      .patch('/api/questions/q-1')
+      .send({ answer: 'Edited answer' })
+      .expect(200);
+
+    const set = updateQuery.set.mock.calls[0][0] as SetArg;
+    expect(set.aiAnalysis?.evidence.decision).toBe('hold');
+    expect(set.aiAnalysis?.evidence.holdReasons).toContain('edited_after_check');
+    // The old evidence is kept for reference.
+    expect(set.aiAnalysis?.evidence.quote).toBe(QUOTE);
+  });
+
+  it('PATCH /api/questions/:id leaves the check alone for unrelated fields', async () => {
+    dbMocks.select.mockReturnValueOnce(createQueryMock([adminRole]));
+    const updateQuery = createQueryMock([{ id: 'q-1' }]);
+    dbMocks.update.mockReturnValue(updateQuery);
+
+    await request(await buildTestApp())
+      .patch('/api/questions/q-1')
+      .send({ difficulty: 'Hard' })
+      .expect(200);
+
+    expect(updateQuery.set.mock.calls[0][0]).not.toHaveProperty('aiAnalysis');
+  });
+
+  it('PATCH /api/admin/questions/:id/field invalidates a pass when the question text changes', async () => {
+    const current = {
+      ...generated('q-1', ANSWERS.pass),
+      aiAnalysis: { evidence: evidence('pass') },
+    };
+    dbMocks.select
+      .mockReturnValueOnce(createQueryMock([adminRole]))
+      .mockReturnValueOnce(createQueryMock([current]));
+    const updateQuery = createQueryMock([{ id: 'q-1' }]);
+    dbMocks.update.mockReturnValue(updateQuery);
+    dbMocks.insert.mockReturnValue(createQueryMock([]));
+
+    await request(await buildTestApp())
+      .patch('/api/admin/questions/q-1/field')
+      .send({ field: 'question', value: 'An edited synthetic question?' })
+      .expect(200);
+
+    const set = updateQuery.set.mock.calls[0][0] as SetArg;
+    expect(set.aiAnalysis?.evidence.decision).toBe('hold');
+    expect(set.aiAnalysis?.evidence.holdReasons).toEqual(['edited_after_check']);
+  });
+
+  it('PATCH /api/admin/questions/:id/field keeps the pass when the value is unchanged', async () => {
+    const current = {
+      ...generated('q-1', ANSWERS.pass),
+      aiAnalysis: { evidence: evidence('pass') },
+    };
+    dbMocks.select
+      .mockReturnValueOnce(createQueryMock([adminRole]))
+      .mockReturnValueOnce(createQueryMock([current]));
+    const updateQuery = createQueryMock([{ id: 'q-1' }]);
+    dbMocks.update.mockReturnValue(updateQuery);
+    dbMocks.insert.mockReturnValue(createQueryMock([]));
+
+    await request(await buildTestApp())
+      .patch('/api/admin/questions/q-1/field')
+      .send({ field: 'answer', value: ANSWERS.pass })
+      .expect(200);
+
+    expect(updateQuery.set.mock.calls[0][0]).not.toHaveProperty('aiAnalysis');
+  });
+});

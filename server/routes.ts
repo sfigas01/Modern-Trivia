@@ -30,7 +30,11 @@ import { batchFactCheck } from './lib/verifier';
 import { selectTopicContext } from './lib/topic-context';
 import { filterNovelQuestions } from './lib/novelty-filter';
 import { gateStagingQuestions } from './lib/staging-evidence';
-import { requiresSourceCheck } from '@shared/models/question-evidence';
+import {
+  EVIDENCE_CHECKED_FIELDS,
+  invalidateEvidenceAfterEdit,
+  requiresSourceCheck,
+} from '@shared/models/question-evidence';
 import {
   questionTierExpr,
   cooldownExpiresAtExpr,
@@ -635,9 +639,24 @@ export async function registerRoutes(
       const id = routeParam(req.params.id, 'id');
       const parsed = questionPatchSchema.parse(req.body);
 
+      // STE-308: editing a field the Wikipedia check read makes its stored result out of date.
+      const changedFields = Object.keys(parsed);
+      let aiAnalysisUpdate: { aiAnalysis: Record<string, unknown> } | Record<string, never> = {};
+      if (changedFields.some((f) => (EVIDENCE_CHECKED_FIELDS as readonly string[]).includes(f))) {
+        const [current] = await db
+          .select({ aiAnalysis: questions.aiAnalysis })
+          .from(questions)
+          .where(eq(questions.id, id));
+        if (!current) {
+          return res.status(404).json({ message: 'Question not found' });
+        }
+        const invalidated = invalidateEvidenceAfterEdit(current.aiAnalysis, changedFields);
+        if (invalidated) aiAnalysisUpdate = { aiAnalysis: invalidated };
+      }
+
       const [updated] = await db
         .update(questions)
-        .set({ ...parsed, updatedAt: new Date() })
+        .set({ ...parsed, ...aiAnalysisUpdate, updatedAt: new Date() })
         .where(eq(questions.id, id))
         .returning();
 
@@ -734,10 +753,20 @@ export async function registerRoutes(
           ? JSON.stringify(current[field as keyof typeof current])
           : null;
 
+      // STE-308: a real change to a field the Wikipedia check read makes its result out of date.
+      const invalidated =
+        oldValue !== (value != null ? JSON.stringify(value) : null)
+          ? invalidateEvidenceAfterEdit(current.aiAnalysis, [field])
+          : null;
+
       // Apply the update
       const [updated] = await db
         .update(questions)
-        .set({ [field]: value, updatedAt: new Date() } as Record<string, unknown>)
+        .set({
+          [field]: value,
+          ...(invalidated ? { aiAnalysis: invalidated } : {}),
+          updatedAt: new Date(),
+        } as Record<string, unknown>)
         .where(eq(questions.id, id))
         .returning();
 

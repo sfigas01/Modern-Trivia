@@ -184,7 +184,10 @@ describe('question routes', () => {
   });
 
   it('updates questions for admins', async () => {
-    dbMocks.select.mockReturnValueOnce(createQueryMock([adminRole]));
+    // An answer edit first reads aiAnalysis to see whether a stored check is now stale (STE-308).
+    dbMocks.select
+      .mockReturnValueOnce(createQueryMock([adminRole]))
+      .mockReturnValueOnce(createQueryMock([{ aiAnalysis: null }]));
     const updateQuery = createQueryMock([{ ...questionRow, answer: 'Ottawa' }]);
     dbMocks.update.mockReturnValue(updateQuery);
     const app = await buildTestApp();
@@ -221,7 +224,9 @@ describe('question routes', () => {
   });
 
   it('returns 404 when admins update a missing question', async () => {
-    dbMocks.select.mockReturnValueOnce(createQueryMock([adminRole]));
+    dbMocks.select
+      .mockReturnValueOnce(createQueryMock([adminRole]))
+      .mockReturnValueOnce(createQueryMock([]));
     dbMocks.update.mockReturnValue(createQueryMock([]));
     const app = await buildTestApp();
 
