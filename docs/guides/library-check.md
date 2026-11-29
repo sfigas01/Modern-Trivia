@@ -33,7 +33,9 @@ npm run check:library                        # full run, spend cap $8
 npm run check:library -- --run <dir>         # resume; retries check_failed holds
 ```
 
-Other flags: `--skip-evidence`, `--skip-duplicates`, `--max-usd <n>`.
+Other flags: `--skip-evidence`, `--skip-duplicates`, `--max-usd <n>`, and `--concurrency <n>` / `--wiki-interval-ms <n>` to slow down when Wikipedia rate-limits (for example `--concurrency 1 --wiki-interval-ms 1500` on an anonymous cloud machine).
+
+The script reads every question by paging several ways until it reaches the endpoint's total, because the admin list can repeat or skip rows that share a timestamp. It retries when the app rate-limits it (about 100 requests a minute).
 
 It needs `.env.local` with `ADMIN_API_KEY` and `PROD_URL` (see [content-sweep-plan.md](content-sweep-plan.md)) and `AI_INTEGRATIONS_OPENAI_API_KEY`. In a Claude Code cloud session the proxy injects both keys, so use placeholders and add `NODE_USE_ENV_PROXY=1`:
 
@@ -57,7 +59,11 @@ Everything goes to `reports/library-check/<runId>/` (gitignored, files mode 0600
 
 ## Cost and time
 
-Measured on the trial run: about half a cent per question for the Wikipedia check. A full run of the 383-question library costs about $2–4 and takes about 15–20 minutes, mostly from polite Wikipedia request spacing.
+Measured on the first full run (383 questions, 2026-11-29): **$1.77** for the Wikipedia check and **$0.23** for duplicates. With a Wikimedia personal access token saved as a network secret for `en.wikipedia.org`, it checks about 20 questions a minute (about 20 minutes for the library). Without one, a cloud machine is throttled to about one a minute. The OpenAI project has an enforced spend cap: when it is reached, every question comes back held with `check_failed`, which is a budget problem, not a verdict.
+
+## What comes next
+
+How to review the results, recommend rewrite or retire, and write proposals is in [library-review-guide.md](library-review-guide.md). Two steps from that guide are not built into this script yet, and were done by hand in the first review: the dedicated "only one answer" test, and fact-checking proposed rewrites before the owner sees them. STE-320 builds them in. Approved decisions are applied with [apply-decisions.md](apply-decisions.md).
 
 ## Code
 
