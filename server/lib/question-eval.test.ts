@@ -41,6 +41,7 @@ import {
   priceForModel,
   renderReportMarkdown,
   runGeneration,
+  sampleRated,
   shuffle,
   spearman,
   toCsv,
@@ -863,6 +864,64 @@ describe('round 3: repeats', () => {
     expect(result.candidates[0].id).toBe('T-volcanoes-1');
     expect(result.candidates[2].id).toBe('T-volcanoes-g2-1');
     expect(result.stats.map((s) => s.game)).toEqual([1, 2, 3]);
+  });
+
+  it('builds one batch from several calls when an arm sets perCall', async () => {
+    const calls: Array<{ count: number; history: number }> = [];
+    const arms: ArmSpec[] = [
+      { id: 'A', label: 'A: one call', generator: 'guardian' },
+      { id: 'C', label: 'C: calls of 2', generator: 'guardian', history: true, perCall: 2 },
+    ];
+    const tracker = new SpendTracker(5);
+    const result = await runGeneration(
+      [THEMES[0]],
+      arms,
+      5,
+      {
+        generate: async (spec, theme, count, history) => {
+          if (spec.id === 'C') calls.push({ count, history: history.length });
+          return {
+            questions: Array.from({ length: count }, (_, i) => ({
+              question: makeQuestion(`${spec.id} ${theme.id} h${history.length} ${i}`),
+              guardian: null,
+            })),
+            droppedByGate: 0,
+          };
+        },
+        now: () => 0,
+      },
+      tracker
+    );
+    // 5 in calls of 2: 2, 2, 1, each seeing the batch so far.
+    expect(calls).toEqual([
+      { count: 2, history: 0 },
+      { count: 2, history: 2 },
+      { count: 1, history: 4 },
+    ]);
+    const c = result.candidates.filter((x) => x.group === 'C');
+    expect(c.map((x) => x.id)).toEqual([1, 2, 3, 4, 5].map((n) => `C-volcanoes-${n}`));
+    expect(c.every((x) => x.game === undefined)).toBe(true);
+    expect(result.stats.filter((s) => s.arm === 'A')).toHaveLength(1);
+    expect(result.stats.filter((s) => s.arm === 'C').map((s) => s.chunk)).toEqual([1, 2, 3]);
+  });
+
+  it('samples rated questions per arm and theme, stably, and keeps anchors', () => {
+    const make = (group: string, themeId: string | null, n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        id: `${group}-${themeId ?? 'anchor'}-${i + 1}`,
+        group,
+        themeId,
+        theme: themeId ?? '',
+        question: makeQuestion(`${group} ${themeId} ${i}`),
+        guardian: null,
+      })) as Candidate[];
+    const all = [...make('A', 't1', 15), ...make('C', 't1', 15), ...make('library', null, 2)];
+    const sample = sampleRated(all, 4, 42);
+    expect(sample.filter((c) => c.group === 'A')).toHaveLength(4);
+    expect(sample.filter((c) => c.group === 'C')).toHaveLength(4);
+    expect(sample.filter((c) => c.group === 'library')).toHaveLength(2);
+    expect(sampleRated(all, 4, 42).map((c) => c.id)).toEqual(sample.map((c) => c.id));
+    expect(sampleRated(all, undefined, 42)).toHaveLength(all.length);
   });
 
   it('judge v3 carries the US content test and keeps the v2 calibration', () => {

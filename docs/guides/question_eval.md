@@ -178,6 +178,27 @@ Order: `generate` → `repeats`. An agent hand-reads every generated question fr
 
 Record the outcome of each rule in STE-305.
 
+## Round 5: batch size
+
+Staging asks Guardian for 15 questions in one call. Rounds 1–4 asked for 2 per call. Guardian plans one distinct subtopic and angle per question before writing, so a 15-question call reaches much further into a theme. The owner's first staging batches after STE-308 came back niche and too precise. Round 5 (`--config test/fixtures/question-eval/round-5.json`) generates the same 15 questions per theme three ways:
+
+| Arm   | What it is                                                                   |
+| ----- | ---------------------------------------------------------------------------- |
+| **A** | One call of 15, as staging does today.                                       |
+| **C** | Three calls of 5. Each call gets the batch so far as `existingExamples`.     |
+| **P** | Calls of 2, the earlier rounds' size, each with the batch so far as history. |
+
+The owner rates a seeded random sample of 4 questions per arm and theme (48 items), so each batch is rated from all positions, not only its first questions. No planted questions. Order: `generate` → `rating-page` → owner rates → `import-ratings` → `verify` → `score`. An agent hand-reads every generated question for repeats within a batch and reports only counts.
+
+**Known gap:** staging also passes up to 30 of the topic's database questions as examples to avoid. This round has no database, so it tests batch size alone.
+
+### Round 5 decision rules (fixed before any results)
+
+1. **Batch size.** If C's owner keep rate beats A's by at least **15 points**, staging should generate in calls of 5. If P beats C by at least another 15 points, use calls of 2 or 3 instead.
+2. **No effect.** If no arm beats A by 15 points, batch size is not the cause. Look next at the 30 database examples and the planner's forced angles.
+3. **Repeats.** A split arm may have at most 1 repeated fact per 15-question batch, by hand-read.
+4. **Correctness (reported, not a gate).** Pass, hold and fail counts from `verify` per arm on the rated sample.
+
 ## Code
 
 | File                                                 | Purpose                                                                                                  |
@@ -189,6 +210,7 @@ Record the outcome of each rule in STE-305.
 | `test/fixtures/question-eval/round-2.json`           | Round 2: arms A and A2, planted false questions, verifier model                                          |
 | `test/fixtures/question-eval/round-3.json`           | Round 3: arms A and T (theme brief + repeat filter), 8 owner-chosen themes, 3 games per theme            |
 | `test/fixtures/question-eval/round-4.json`           | Round 4 (STE-305): arms A and H (Guardian with date, with and without theme history), round 3 themes     |
+| `test/fixtures/question-eval/round-5.json`           | Round 5: batch size (one call of 15, calls of 5, calls of 2), 4 owner-chosen themes                      |
 | `server/lib/trivia-style-guide.ts`                   | Writer style guide v2 and judge calibration v2, written from round 1 owner notes                         |
 | `script/question-eval-rating-page.html`              | Owner rating page template (no data; `rating-page` fills it per run)                                     |
 | [trivia_quality_rubric.md](trivia_quality_rubric.md) | The definition of a good question                                                                        |
