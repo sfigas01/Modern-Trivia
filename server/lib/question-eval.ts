@@ -631,48 +631,14 @@ export function normalizeGeneratedQuestion(raw: unknown, pillar: EvalPillar): Ev
 // Wikipedia grounding (arm B)
 // ---------------------------------------------------------------------------
 
-export const WIKIPEDIA_API = 'https://en.wikipedia.org/w/api.php';
-export const WIKIPEDIA_USER_AGENT = 'modern-trivia-question-eval/1.0 (offline research script)';
-
-export function buildWikipediaSearchUrl(theme: string, limit: number): string {
-  const params = new URLSearchParams({
-    action: 'query',
-    list: 'search',
-    srsearch: theme,
-    srlimit: String(limit),
-    srnamespace: '0',
-    format: 'json',
-    formatversion: '2',
-  });
-  return `${WIKIPEDIA_API}?${params.toString()}`;
-}
-
-export function buildWikipediaExtractUrl(title: string): string {
-  const params = new URLSearchParams({
-    action: 'query',
-    prop: 'extracts|info',
-    inprop: 'url',
-    explaintext: '1',
-    redirects: '1',
-    titles: title,
-    format: 'json',
-    formatversion: '2',
-  });
-  return `${WIKIPEDIA_API}?${params.toString()}`;
-}
-
-const TRAILING_SECTIONS =
-  /\n==+\s*(See also|References|Notes|Citations|Sources|Further reading|External links|Bibliography)\s*==+/i;
-
-/** Drops reference sections and blank runs, then truncates on a paragraph boundary. */
-export function cleanWikipediaExtract(text: string, maxChars: number): string {
-  const cut = text.search(TRAILING_SECTIONS);
-  const body = (cut >= 0 ? text.slice(0, cut) : text).replace(/\n{3,}/g, '\n\n').trim();
-  if (body.length <= maxChars) return body;
-  const truncated = body.slice(0, maxChars);
-  const lastBreak = truncated.lastIndexOf('\n');
-  return (lastBreak > maxChars * 0.5 ? truncated.slice(0, lastBreak) : truncated).trim();
-}
+// Wikipedia helpers live in question-evidence.ts (the app's correctness gate, STE-306).
+export {
+  WIKIPEDIA_API,
+  WIKIPEDIA_USER_AGENT,
+  buildWikipediaExtractUrl,
+  buildWikipediaSearchUrl,
+  cleanWikipediaExtract,
+} from './question-evidence';
 
 export function buildGroundedPrompt(
   theme: EvalTheme,
@@ -715,205 +681,19 @@ Rules:
 }
 
 // ---------------------------------------------------------------------------
-// Evidence check (correctness gate candidate)
+// Evidence check: shared with the app's correctness gate (question-evidence.ts, STE-306)
 // ---------------------------------------------------------------------------
 
-/**
- * A candidate always-on correctness check: look the claim up on Wikipedia and require a
- * verbatim supporting quote, instead of trusting a model's memory. Steps:
- *  1. a cheap model proposes Wikipedia search queries for the claim;
- *  2. the script fetches the top articles and keeps the passages most related to the Q&A;
- *  3. a strong model returns supported / contradicted / not_found with an exact quote;
- *  4. the quote must appear in the fetched text, or the decision falls back to "hold".
- */
-
-export type EvidenceVerdict = 'supported' | 'contradicted' | 'not_found';
-
-export interface EvidenceResult {
-  verdict: EvidenceVerdict;
-  quote: string;
-  url: string;
-  quoteVerified: boolean;
-  otherAnswers: string[];
-  reason: string;
-  decision: GateDecision;
-}
-
-const STOPWORDS = new Set(
-  'the a an and or of in on at to for from by with which what who whom whose when where why how is was were are be been this that these those its it as into about than then there their his her him she he they them one first name named called known also most more'.split(
-    ' '
-  )
-);
-
-function keywords(text: string): string[] {
-  return Array.from(
-    new Set(
-      text
-        .toLowerCase()
-        .normalize('NFKD')
-        .replace(/[̀-ͯ]/g, '')
-        .split(/[^a-z0-9]+/)
-        .filter((w) => w.length >= 3 && !STOPWORDS.has(w))
-    )
-  );
-}
-
-/**
- * Keeps the paragraphs most related to the question and answer, in article order, up to
- * maxChars. A paragraph that mentions the answer itself always ranks first.
- */
-export function selectPassages(text: string, question: EvalQuestion, maxChars: number): string {
-  const paragraphs = text
-    .split(/\n+/)
-    .map((p) => p.trim())
-    .filter((p) => p.length > 40 && !/^=+.*=+$/.test(p));
-  const questionWords = keywords(question.question);
-  const answerWords = keywords([question.answer, ...question.acceptableAnswers].join(' '));
-  const answerPhrase = question.answer.toLowerCase();
-  const scored = paragraphs.map((p, index) => {
-    const lower = p.toLowerCase();
-    const words = new Set(keywords(p));
-    const score =
-      (lower.includes(answerPhrase) ? 10 : 0) +
-      answerWords.filter((w) => words.has(w)).length * 3 +
-      questionWords.filter((w) => words.has(w)).length;
-    return { p, index, score };
-  });
-  const chosen: typeof scored = [];
-  let used = 0;
-  for (const entry of [...scored].sort((a, b) => b.score - a.score || a.index - b.index)) {
-    if (entry.score === 0) break;
-    if (used + entry.p.length > maxChars) continue;
-    chosen.push(entry);
-    used += entry.p.length;
-  }
-  return chosen
-    .sort((a, b) => a.index - b.index)
-    .map((c) => c.p)
-    .join('\n\n');
-}
-
-function claimPayload(theme: string, q: EvalQuestion) {
-  return {
-    theme,
-    question: q.question,
-    answer: q.answer,
-    also_accept: q.acceptableAnswers,
-    explanation: q.explanation,
-  };
-}
-
-export function buildEvidenceQueryPrompt(theme: string, q: EvalQuestion): string {
-  return `A trivia question needs to be fact-checked against English Wikipedia.
-
-${JSON.stringify(claimPayload(theme, q), null, 2)}
-
-Write up to 2 short Wikipedia search queries (a few words each, like article titles) that would find the article confirming or refuting the answer. Prefer the specific subject of the question over the broad theme.
-
-Return only JSON: { "queries": ["...", "..."] }`;
-}
-
-export function parseEvidenceQueries(raw: string): string[] {
-  try {
-    const parsed = JSON.parse(raw) as { queries?: unknown };
-    return Array.isArray(parsed.queries)
-      ? parsed.queries
-          .filter((q): q is string => typeof q === 'string' && q.trim().length > 0)
-          .map((q) => q.trim().slice(0, 120))
-          .slice(0, 2)
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-export function buildEvidenceVerdictPrompt(
-  theme: string,
-  q: EvalQuestion,
-  articles: Array<{ title: string; url: string; passages: string }>
-): string {
-  const evidence = articles
-    .map((a, i) => `[Source ${i + 1}] ${a.title}\nURL: ${a.url}\n${a.passages}`)
-    .join('\n\n---\n\n');
-  return `You are fact-checking a trivia question for a party game. Judge it ONLY against the Wikipedia passages below, not your own memory.
-
-${JSON.stringify(claimPayload(theme, q), null, 2)}
-
-Passages:
-${evidence || '(no passages were found)'}
-
-Decide:
-- "supported": a passage states the answer to this exact question, including any premise in the question (dates, places, "first", "Canadian" and so on).
-- "contradicted": a passage shows the answer or the question's premise is wrong.
-- "not_found": the passages do not settle it either way.
-
-Quote rule: "quote" must be ONE sentence copied exactly, character for character, from the passages above. It is checked by computer; a quote that is not in the passages makes your verdict void. Use "" when the verdict is "not_found".
-
-Also list in "other_answers" any other answers the passages show would also be correct (empty if none).
-
-Return only JSON:
-{ "verdict": "supported" | "contradicted" | "not_found", "quote": "...", "url": "the URL of the quoted source", "other_answers": [], "reason": "one short sentence" }`;
-}
-
-function normalizeForQuote(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[‘’‚‛]/g, "'")
-    .replace(/[“”„‟]/g, '"')
-    .replace(/[–—]/g, '-')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-/**
- * Parses the strong model's verdict and checks its quote against the fetched passages. Only a
- * quote found in the passages can pass or reject a question; anything else is "hold".
- */
-export function parseEvidenceVerdict(raw: string, passagesText: string): EvidenceResult {
-  const hold = (reason: string): EvidenceResult => ({
-    verdict: 'not_found',
-    quote: '',
-    url: '',
-    quoteVerified: false,
-    otherAnswers: [],
-    reason,
-    decision: 'hold',
-  });
-  let parsed: Record<string, unknown>;
-  try {
-    parsed = JSON.parse(
-      raw
-        .trim()
-        .replace(/^```(?:json)?\s*/i, '')
-        .replace(/\s*```$/, '')
-    );
-  } catch {
-    return hold('evidence response was not valid JSON');
-  }
-  const verdictText = String(parsed.verdict ?? '');
-  const verdict: EvidenceVerdict =
-    verdictText === 'supported' || verdictText === 'contradicted' ? verdictText : 'not_found';
-  const quote = typeof parsed.quote === 'string' ? parsed.quote.trim() : '';
-  const quoteVerified =
-    quote.length >= 12 && normalizeForQuote(passagesText).includes(normalizeForQuote(quote));
-  const decision: GateDecision =
-    verdict === 'supported' && quoteVerified
-      ? 'pass'
-      : verdict === 'contradicted' && quoteVerified
-        ? 'fail'
-        : 'hold';
-  return {
-    verdict,
-    quote,
-    url: typeof parsed.url === 'string' ? parsed.url : '',
-    quoteVerified,
-    otherAnswers: Array.isArray(parsed.other_answers)
-      ? parsed.other_answers.filter((a): a is string => typeof a === 'string')
-      : [],
-    reason: typeof parsed.reason === 'string' ? parsed.reason : '',
-    decision,
-  };
-}
+export {
+  buildEvidenceQueryPrompt,
+  buildEvidenceVerdictPrompt,
+  parseEvidenceQueries,
+  parseEvidenceVerdict,
+  selectPassages,
+} from './question-evidence';
+export type { EvidenceVerdict } from './question-evidence';
+/** Kept for older callers: the parsed verdict before the gate policy applies. */
+export type { ParsedEvidenceVerdict as EvidenceResult } from './question-evidence';
 
 // ---------------------------------------------------------------------------
 // CSV

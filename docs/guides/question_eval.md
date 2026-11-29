@@ -33,7 +33,7 @@ npm run eval:questions -- generate --dry-run        # plan and spend cap; no cal
 npm run eval:questions -- generate                  # every arm + blind review sheet (cap $3)
 npm run eval:questions -- generate --retry-failed   # rerun only arm/theme pairs that failed
 npm run eval:questions -- judge [--rubric v2]       # LLM judge on the same sheet (cap $2)
-npm run eval:questions -- verify                    # Wikipedia evidence check per item (cap $2)
+npm run eval:questions -- verify                    # the app correctness check on every item (cap $2; docs/guides/question_evidence.md)
 npm run eval:questions -- repeats                   # repeats across simulated games (cap $1)
 npm run eval:questions -- rating-page --title "…"   # owner rating page HTML for the run
 npm run eval:questions -- import-ratings --from <dir>  # rating page export -> ratings.csv
