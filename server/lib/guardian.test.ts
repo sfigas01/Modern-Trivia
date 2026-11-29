@@ -327,6 +327,106 @@ describe('generateQuestions — optional style guide (STE-304)', () => {
   });
 });
 
+describe("generateQuestions — today's date and topic history (STE-305)", () => {
+  const NOW = new Date('2026-11-29T15:30:00Z');
+
+  function mockOneQuestionThatNeedsRepair() {
+    mockCreate
+      .mockResolvedValueOnce(coveragePlanResponse([{ subtopic: 'Movies of 2026', angle: 'what' }]))
+      .mockResolvedValueOnce(
+        generationResponse([
+          { id: 'q1', question: 'Which film is scheduled for 2026?', answer: 'A film' },
+        ])
+      )
+      .mockResolvedValueOnce({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                id: 'q1-repaired',
+                category: 'Entertainment & Pop Culture',
+                difficulty: 'Medium',
+                question: 'Which studio released the film in 2026?',
+                answer: 'A studio',
+                acceptableAnswers: [],
+                explanation: 'It was released in 2026.',
+                pillar: 'FreshPrints',
+                tags: ['Global', 'FreshPrints', 'Entertainment & Pop Culture'],
+                sourceUrl: 'https://example.com/source',
+                sourceName: 'Example Source',
+                status: 'pending',
+              }),
+            },
+          },
+        ],
+      });
+    mockBatchFactCheck
+      .mockResolvedValueOnce({
+        totalChecked: 1,
+        results: [
+          {
+            questionId: 'q1',
+            verdict: 'fail',
+            coherence: 'fail',
+            obviousness: 'pass',
+            confidence: 80,
+            reason: 'Describes a released film as upcoming.',
+          },
+        ],
+      })
+      .mockResolvedValueOnce(passingFactCheck(['q1-repaired']));
+  }
+
+  it('gives the generation and repair prompts the injected date and the tense and time-window rules', async () => {
+    mockOneQuestionThatNeedsRepair();
+    const result = await generateQuestions('Movies of 2026', 1, 'FreshPrints', [], { now: NOW });
+    expect(result).toHaveLength(1);
+
+    const generationPrompt = mockCreate.mock.calls[1][0].messages[1].content as string;
+    const repairPrompt = mockCreate.mock.calls[2][0].messages[1].content as string;
+    for (const prompt of [generationPrompt, repairPrompt]) {
+      expect(prompt).toContain("Today's date is 2026-11-29.");
+      expect(prompt).toContain('past tense');
+      expect(prompt).toContain('Never describe it as upcoming or scheduled.');
+      expect(prompt).toContain('keep every question inside that window as of today');
+      expect(prompt).toContain('still true today');
+    }
+  });
+
+  it('defaults to the current date when none is injected', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-03-04T01:00:00Z'));
+    try {
+      mockOneQuestionThatNeedsRepair();
+      await generateQuestions('Movies of 2026', 1, 'FreshPrints', []);
+    } finally {
+      vi.useRealTimers();
+    }
+    const generationPrompt = mockCreate.mock.calls[1][0].messages[1].content as string;
+    const repairPrompt = mockCreate.mock.calls[2][0].messages[1].content as string;
+    expect(generationPrompt).toContain("Today's date is 2027-03-04.");
+    expect(repairPrompt).toContain("Today's date is 2027-03-04.");
+  });
+
+  it("passes the topic's earlier questions to the planner, generation and repair prompts", async () => {
+    mockOneQuestionThatNeedsRepair();
+    const history = [
+      { question: 'Which 2026 film won Best Picture?', answer: 'Earlier Answer One' },
+      { question: 'Who directed the top 2026 box-office film?', answer: 'Earlier Answer Two' },
+    ];
+    await generateQuestions('Movies of 2026', 1, 'FreshPrints', history, { now: NOW });
+
+    const planPrompt = mockCreate.mock.calls[0][0].messages[1].content as string;
+    const generationPrompt = mockCreate.mock.calls[1][0].messages[1].content as string;
+    const repairPrompt = mockCreate.mock.calls[2][0].messages[1].content as string;
+    for (const ex of history) {
+      expect(planPrompt).toContain(ex.question);
+      expect(generationPrompt).toContain(`Q: "${ex.question}" — A: "${ex.answer}"`);
+      expect(repairPrompt).toContain(`Q: "${ex.question}" — A: "${ex.answer}"`);
+    }
+  });
+});
+
 describe('computeStrategyQuotas', () => {
   it('matches the CONTENT_STRATEGY.md 30/30/25/15 split for an empty pool', () => {
     const quotas = computeStrategyQuotas({}, 20);
