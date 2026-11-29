@@ -25,8 +25,20 @@ import {
   Eye,
   EyeOff,
   CheckCheck,
+  ShieldCheck,
+  ShieldAlert,
+  ExternalLink,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import {
+  HOLD_REASON_TEXT,
+  NEEDS_SOURCE_CHECK_TEXT,
+  NOT_CHECKED_REASON_TEXT,
+  NOT_CHECKED_TEXT,
+  VERIFIED_TEXT,
+  stagingEvidenceStatus,
+  storedHoldReasons,
+} from '@shared/models/question-evidence';
 
 const SINGLE_PILLARS = ['GlobalEh', 'FreshPrints', 'TimeCapsule', 'GreatOutdoors'] as const;
 type SinglePillar = (typeof SINGLE_PILLARS)[number];
@@ -69,9 +81,25 @@ interface FactCheck {
   reason: string;
 }
 
+/**
+ * Wikipedia correctness check stored with the question (STE-306/STE-308). Every field except the
+ * decision and hold reasons can reveal the answer, so they render only behind "Reveal answer".
+ */
+interface StoredEvidence {
+  decision: 'pass' | 'hold' | 'fail';
+  holdReasons: string[];
+  quote?: string;
+  sourceUrl?: string;
+  articles?: Array<{ title: string; url: string }>;
+  otherAnswers?: string[];
+  suggestedAcceptedAnswers?: string[];
+  reason?: string;
+}
+
 interface AIAnalysis {
   qaFindings: QAFinding[];
   factCheck: FactCheck;
+  evidence?: StoredEvidence;
 }
 
 interface StagingQuestion {
@@ -117,28 +145,147 @@ function overallHealth(q: StagingQuestion): 'clean' | 'warn' | 'fail' {
   return 'clean';
 }
 
+/** Spoiler-free result of the Wikipedia check, shown on every card. */
+function EvidenceStatusNote({ question }: { question: StagingQuestion }) {
+  const status = stagingEvidenceStatus(question.aiAnalysis);
+  if (status === 'pass') {
+    return (
+      <p
+        className="mt-2 inline-flex items-center gap-1 text-xs text-green-300"
+        data-testid={`evidence-status-${question.id}`}
+      >
+        <ShieldCheck className="w-3.5 h-3.5" />
+        {VERIFIED_TEXT}
+      </p>
+    );
+  }
+  const reasons =
+    status === 'unchecked'
+      ? [NOT_CHECKED_REASON_TEXT]
+      : storedHoldReasons(question.aiAnalysis).map((r) => HOLD_REASON_TEXT[r]);
+  return (
+    <div
+      className="mt-2 rounded-md border border-yellow-500/30 bg-yellow-500/10 px-2 py-1.5 text-xs text-yellow-200"
+      data-testid={`evidence-status-${question.id}`}
+    >
+      <p className="inline-flex items-center gap-1 font-semibold">
+        <ShieldAlert className="w-3.5 h-3.5" />
+        {status === 'unchecked' ? NOT_CHECKED_TEXT : NEEDS_SOURCE_CHECK_TEXT}
+      </p>
+      {reasons.length > 0 && (
+        <ul className="mt-0.5 list-disc pl-5" data-testid={`evidence-hold-reasons-${question.id}`}>
+          {reasons.map((text) => (
+            <li key={text}>{text}</li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-0.5 text-yellow-200/80">
+        Reveal the answer and check the source before promoting, or reject it.
+      </p>
+    </div>
+  );
+}
+
+/** Answer-bearing evidence. Rendered only after the admin reveals the answer. */
+function EvidenceDetails({ question }: { question: StagingQuestion }) {
+  const evidence = question.aiAnalysis?.evidence;
+  if (!evidence) {
+    return (
+      <p
+        className="text-xs text-muted-foreground italic"
+        data-testid={`evidence-details-${question.id}`}
+      >
+        No Wikipedia evidence stored. Check a reliable source yourself.
+      </p>
+    );
+  }
+  const articles = evidence.articles ?? [];
+  const otherAnswers = evidence.otherAnswers ?? [];
+  const suggested = evidence.suggestedAcceptedAnswers ?? [];
+  return (
+    <div
+      className="space-y-1.5 rounded-md border border-white/10 bg-white/5 p-2 text-xs"
+      data-testid={`evidence-details-${question.id}`}
+    >
+      {evidence.quote ? (
+        <blockquote className="border-l-2 border-white/20 pl-2 italic">
+          “{evidence.quote}”
+        </blockquote>
+      ) : (
+        <p className="text-muted-foreground italic">No supporting quote was found.</p>
+      )}
+      {evidence.sourceUrl && (
+        <a
+          href={evidence.sourceUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 text-primary hover:underline"
+          data-testid={`evidence-source-${question.id}`}
+        >
+          <ExternalLink className="w-3 h-3" /> Open the source
+        </a>
+      )}
+      {articles.length > 0 && (
+        <p>
+          <span className="text-muted-foreground">Articles checked: </span>
+          {articles.map((a, i) => (
+            <span key={a.url}>
+              {i > 0 && ', '}
+              <a href={a.url} target="_blank" rel="noreferrer" className="hover:underline">
+                {a.title}
+              </a>
+            </span>
+          ))}
+        </p>
+      )}
+      {otherAnswers.length > 0 && (
+        <p>
+          <span className="text-muted-foreground">Other answers the source supports: </span>
+          {otherAnswers.join(', ')}
+        </p>
+      )}
+      {suggested.length > 0 && (
+        <p data-testid={`evidence-suggested-${question.id}`}>
+          <span className="text-muted-foreground">Consider adding as accepted answers: </span>
+          {suggested.join(', ')}
+        </p>
+      )}
+      {evidence.reason && (
+        <p>
+          <span className="text-muted-foreground">Checker's note: </span>
+          {evidence.reason}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function QuestionCard({
   question,
   onPromote,
   onReject,
 }: {
   question: StagingQuestion;
-  onPromote: (id: string) => void;
-  onReject: (id: string) => void;
+  onPromote: (id: string, sourceChecked: boolean) => Promise<boolean>;
+  onReject: (id: string) => Promise<boolean>;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [answerVisible, setAnswerVisible] = useState(false);
   const [acting, setActing] = useState(false);
   const analysis = question.aiAnalysis;
   const health = overallHealth(question);
+  // STE-308: only a verified question can be promoted in one click. Anything else needs the
+  // answer and evidence revealed first, and is then promoted as "source checked".
+  const verified = stagingEvidenceStatus(analysis) === 'pass';
+  const canPromote = verified || answerVisible;
 
   const handlePromote = async () => {
     setActing(true);
-    onPromote(question.id);
+    if (!(await onPromote(question.id, !verified))) setActing(false);
   };
   const handleReject = async () => {
     setActing(true);
-    onReject(question.id);
+    if (!(await onReject(question.id))) setActing(false);
   };
 
   return (
@@ -187,6 +334,7 @@ function QuestionCard({
             >
               {question.question}
             </p>
+            <EvidenceStatusNote question={question} />
             {/* Answer — hidden by default, reveal on demand */}
             <div className="mt-1.5 flex items-center gap-2">
               {answerVisible ? (
@@ -215,6 +363,11 @@ function QuestionCard({
                 </button>
               )}
             </div>
+            {answerVisible && (
+              <div className="mt-1.5">
+                <EvidenceDetails question={question} />
+              </div>
+            )}
           </div>
           <Button
             variant="ghost"
@@ -301,11 +454,16 @@ function QuestionCard({
             size="sm"
             className="bg-green-600/80 hover:bg-green-600 text-white"
             onClick={handlePromote}
-            disabled={acting}
+            disabled={acting || !canPromote}
+            title={canPromote ? undefined : 'Reveal the answer and evidence to check the source'}
             data-testid={`button-promote-${question.id}`}
           >
             <ThumbsUp className="w-3 h-3 mr-1" />
-            Promote
+            {verified
+              ? 'Promote'
+              : answerVisible
+                ? 'Source checked: promote'
+                : 'Reveal to check source'}
           </Button>
         </div>
       </CardContent>
@@ -369,6 +527,8 @@ export default function AdminStaging() {
         droppedAsDuplicate?: number;
         droppedAsConflict?: number;
         droppedForReview?: number;
+        droppedByCorrectnessCheck?: number;
+        heldForSourceCheck?: number;
       };
       const droppedNote = data.droppedAsDuplicate
         ? ` (${data.droppedAsDuplicate} dropped as duplicate${data.droppedAsDuplicate !== 1 ? 's' : ''})`
@@ -377,9 +537,13 @@ export default function AdminStaging() {
         data.droppedAsConflict || data.droppedForReview
           ? ` ${data.droppedAsConflict ?? 0} withheld for conflicting answers; ${data.droppedForReview ?? 0} withheld because semantic review was uncertain.`
           : '';
+      const gateNote =
+        data.droppedByCorrectnessCheck || data.heldForSourceCheck
+          ? ` ${data.droppedByCorrectnessCheck ?? 0} dropped because Wikipedia contradicted them; ${data.heldForSourceCheck ?? 0} need a source check.`
+          : '';
       toast({
         title: 'Questions generated',
-        description: `${data.count} question${data.count !== 1 ? 's' : ''} added to the review queue${droppedNote}.${reviewNote}`,
+        description: `${data.count} question${data.count !== 1 ? 's' : ''} added to the review queue${droppedNote}.${reviewNote}${gateNote}`,
       });
       setGenForm((f) => ({ ...f, topic: '' }));
       await fetchStaging();
@@ -394,17 +558,28 @@ export default function AdminStaging() {
     }
   };
 
-  const handlePromote = async (id: string) => {
+  const handlePromote = async (id: string, sourceChecked: boolean) => {
     try {
       const res = await fetch(`/api/staging/${id}/promote`, {
         method: 'POST',
         credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(sourceChecked ? { sourceChecked: true } : {}),
       });
-      if (!res.ok) throw new Error('Promote failed');
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { message?: string };
+        throw new Error(err.message || 'Failed to promote question.');
+      }
       setStagingQuestions((prev) => prev.filter((q) => q.id !== id));
       toast({ title: 'Promoted', description: 'Question is now live for all users.' });
-    } catch {
-      toast({ title: 'Error', description: 'Failed to promote question.', variant: 'destructive' });
+      return true;
+    } catch (err) {
+      toast({
+        title: 'Error',
+        description: err instanceof Error ? err.message : 'Failed to promote question.',
+        variant: 'destructive',
+      });
+      return false;
     }
   };
 
@@ -417,13 +592,21 @@ export default function AdminStaging() {
       if (!res.ok) throw new Error('Reject failed');
       setStagingQuestions((prev) => prev.filter((q) => q.id !== id));
       toast({ title: 'Rejected', description: 'Question removed from staging.' });
+      return true;
     } catch {
       toast({ title: 'Error', description: 'Failed to reject question.', variant: 'destructive' });
+      return false;
     }
   };
 
+  const verifiedCount = stagingQuestions.filter(
+    (q) => stagingEvidenceStatus(q.aiAnalysis) === 'pass'
+  ).length;
+  const needsSourceCheckCount = stagingQuestions.length - verifiedCount;
+
+  // STE-308: promotes only verified questions; the server enforces the same rule.
   const handlePromoteAll = async () => {
-    if (stagingQuestions.length === 0) return;
+    if (verifiedCount === 0) return;
     setPromotingAll(true);
     try {
       const res = await fetch('/api/staging/promote-all', {
@@ -431,11 +614,19 @@ export default function AdminStaging() {
         credentials: 'include',
       });
       if (!res.ok) throw new Error('Promote all failed');
-      const data = (await res.json()) as { count: number };
-      setStagingQuestions([]);
+      const data = (await res.json()) as {
+        count: number;
+        ids: string[];
+        skippedNeedsSourceCheck?: number;
+      };
+      const promotedIds = new Set(data.ids);
+      setStagingQuestions((prev) => prev.filter((q) => !promotedIds.has(q.id)));
+      const skipped = data.skippedNeedsSourceCheck ?? 0;
       toast({
-        title: 'All questions approved',
-        description: `${data.count} question${data.count !== 1 ? 's' : ''} are now live.`,
+        title: 'Verified questions approved',
+        description: `${data.count} verified question${data.count !== 1 ? 's are' : ' is'} now live.${
+          skipped > 0 ? ` ${skipped} still need${skipped === 1 ? 's' : ''} a source check.` : ''
+        }`,
       });
     } catch {
       toast({
@@ -472,7 +663,8 @@ export default function AdminStaging() {
               Generate Questions
             </CardTitle>
             <CardDescription>
-              Questions are automatically audited for quality and fact-checked before staging.
+              Questions are audited for quality and checked against Wikipedia before staging.
+              Wikipedia contradictions are dropped; unconfirmed ones need a source check.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -590,6 +782,20 @@ export default function AdminStaging() {
                       {healthCounts.fail} failed
                     </span>
                   )}
+                  <span
+                    className="text-xs px-2 py-0.5 rounded-full bg-green-500/15 text-green-300 border border-green-500/30"
+                    data-testid="count-verified"
+                  >
+                    {verifiedCount} verified
+                  </span>
+                  {needsSourceCheckCount > 0 && (
+                    <span
+                      className="text-xs px-2 py-0.5 rounded-full bg-yellow-500/15 text-yellow-300 border border-yellow-500/30"
+                      data-testid="count-needs-source-check"
+                    >
+                      {needsSourceCheckCount} need a source check
+                    </span>
+                  )}
                 </div>
               )}
             </div>
@@ -598,7 +804,8 @@ export default function AdminStaging() {
                 <Button
                   size="sm"
                   onClick={handlePromoteAll}
-                  disabled={promotingAll || loading}
+                  disabled={promotingAll || loading || verifiedCount === 0}
+                  title="Promotes only questions verified on Wikipedia"
                   className="bg-green-600 hover:bg-green-500 text-white border-0"
                   data-testid="button-promote-all"
                 >
@@ -607,7 +814,7 @@ export default function AdminStaging() {
                   ) : (
                     <CheckCheck className="w-4 h-4 mr-2" />
                   )}
-                  Accept All
+                  Promote all verified ({verifiedCount})
                 </Button>
               )}
               <Button
