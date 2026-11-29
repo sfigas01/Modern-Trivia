@@ -39,15 +39,9 @@ import {
   ROUND_1_ARMS,
   RATING_COLUMNS,
   armsOf,
-  buildEvidenceQueryPrompt,
-  buildEvidenceVerdictPrompt,
-  parseEvidenceQueries,
-  parseEvidenceVerdict,
   parseFactsCsv,
-  selectPassages,
   toCsv,
   type ArmSpec,
-  type EvidenceResult,
   type GateDecision,
   type ThemeBrief,
   buildRepeatCheckPrompt,
@@ -88,12 +82,17 @@ import {
   type GuardianVerdict,
   type Rating,
 } from '../server/lib/question-eval';
+import {
+  checkQuestionEvidence,
+  createEvidenceDeps,
+  createWikipediaClient,
+  type EvidenceOpenAIClient,
+  type QuestionEvidence,
+} from '../server/lib/question-evidence';
 import type { Question } from '../shared/models/questions';
 
 const DEFAULT_CONFIG_PATH = 'test/fixtures/question-eval/config.json';
 const RATING_PAGE_TEMPLATE = 'script/question-eval-rating-page.html';
-const EVIDENCE_PASSAGE_CHARS = 2_500;
-const EVIDENCE_ARTICLES = 3;
 const REPORTS_ROOT = 'reports/question-eval';
 const ARTICLES_PER_THEME = 3;
 const MAX_ARTICLE_CHARS = 6_000;
@@ -921,42 +920,16 @@ async function commandRepeats(
   console.log(`Repeat check done | $${tracker.totalUsd.toFixed(4)}`);
 }
 
-/** Title of an English Wikipedia article URL, or null for any other URL. */
-function wikipediaTitleFromUrl(url: string): string | null {
-  const match = /^https?:\/\/en\.(?:m\.)?wikipedia\.org\/wiki\/([^#?]+)/.exec(url);
-  if (!match) return null;
-  try {
-    return decodeURIComponent(match[1]).replace(/_/g, ' ');
-  } catch {
-    return null;
-  }
-}
-
-async function fetchArticleText(
-  title: string
-): Promise<{ title: string; url: string; text: string } | null> {
-  const page = (await wikipediaJson(buildWikipediaExtractUrl(title))) as {
-    query?: {
-      pages?: Array<{ title?: string; extract?: string; fullurl?: string; missing?: boolean }>;
-    };
-  };
-  const first = page.query?.pages?.[0];
-  if (!first || first.missing || !first.extract || !first.fullurl) return null;
-  return {
-    title: first.title ?? title,
-    url: first.fullurl,
-    text: cleanWikipediaExtract(first.extract, 400_000),
-  };
-}
-
 /**
- * Evidence check for every item in the run: find Wikipedia articles for the claim, keep the
- * related passages, and ask a strong model for a quoted verdict. Writes verify.json.
+ * Evidence check for every item in the run, using the app's correctness gate
+ * (server/lib/question-evidence.ts), so the eval measures exactly what production runs. Writes
+ * verify.json. Pass --no-hold-time-sensitive to measure the gate without the time-sensitive rule.
  */
 async function commandVerify(config: EvalConfig, flags: Map<string, string | true>): Promise<void> {
   const runDir = await resolveRunDir(flags);
   const model = flagString(flags, 'model') ?? config.verifyModel ?? config.judgeModel;
   const maxUsd = Number(flagString(flags, 'max-usd') ?? '2');
+  const holdTimeSensitive = !flags.get('no-hold-time-sensitive');
   requirePrice(model);
   requirePrice(TRIVIA_AI_REQUEST_CONFIG.model);
   const candidatesFile = JSON.parse(
@@ -969,7 +942,7 @@ async function commandVerify(config: EvalConfig, flags: Map<string, string | tru
   const byId = new Map(candidatesFile.candidates.map((c) => [c.id, c]));
   const items = Object.keys(key).sort();
   console.log(
-    `Evidence check for ${items.length} items: queries by ${TRIVIA_AI_REQUEST_CONFIG.model}, verdicts by ${model} | spend cap: $${maxUsd.toFixed(2)}`
+    `Evidence check for ${items.length} items: queries by ${TRIVIA_AI_REQUEST_CONFIG.model}, verdicts by ${model}, hold time-sensitive: ${holdTimeSensitive} | spend cap: $${maxUsd.toFixed(2)}`
   );
   if (flags.get('dry-run')) {
     console.log('Dry run: no requests made.');
@@ -980,64 +953,21 @@ async function commandVerify(config: EvalConfig, flags: Map<string, string | tru
   const tracker = new SpendTracker(maxUsd);
   installSpendTracking(tracker);
   const openai = new OpenAI({ apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY, maxRetries: 1 });
-  const results: Record<
-    string,
-    EvidenceResult & { articles: Array<{ title: string; url: string }> }
-  > = {};
+  const deps = createEvidenceDeps({
+    openai: openai as unknown as EvidenceOpenAIClient,
+    queryConfig: TRIVIA_AI_REQUEST_CONFIG,
+    verdictModel: model,
+    wikipedia: createWikipediaClient({ userAgent: WIKIPEDIA_USER_AGENT, minIntervalMs: 500 }),
+  });
+  const results: Record<string, QuestionEvidence> = {};
 
   for (const item of items) {
+    // Stop the whole run at the cap; inside the check a failure only holds that question.
+    tracker.assertWithinLimit();
     const candidate = byId.get(key[item].candidateId)!;
-    const q = candidate.question;
-    try {
-      const queryResponse = await openai.chat.completions.create({
-        ...TRIVIA_AI_REQUEST_CONFIG,
-        messages: [{ role: 'user', content: buildEvidenceQueryPrompt(candidate.theme, q) }],
-        response_format: { type: 'json_object' },
-        max_completion_tokens: 300,
-      });
-      const queries = parseEvidenceQueries(queryResponse.choices[0]?.message?.content ?? '');
-      const titles: string[] = [];
-      const fromSource = wikipediaTitleFromUrl(q.sourceUrl);
-      if (fromSource) titles.push(fromSource);
-      for (const query of queries) {
-        const search = (await wikipediaJson(buildWikipediaSearchUrl(query, 2))) as {
-          query?: { search?: Array<{ title: string }> };
-        };
-        for (const r of search.query?.search ?? []) titles.push(r.title);
-      }
-      const articles: Array<{ title: string; url: string; passages: string }> = [];
-      for (const title of Array.from(new Set(titles))) {
-        if (articles.length >= EVIDENCE_ARTICLES) break;
-        const article = await fetchArticleText(title);
-        if (!article || articles.some((a) => a.url === article.url)) continue;
-        const passages = selectPassages(article.text, q, EVIDENCE_PASSAGE_CHARS);
-        if (passages) articles.push({ title: article.title, url: article.url, passages });
-      }
-      const verdictResponse = await openai.responses.create({
-        model,
-        reasoning: { effort: 'low' },
-        input: buildEvidenceVerdictPrompt(candidate.theme, q, articles),
-        text: { format: { type: 'json_object' } },
-        max_output_tokens: 2_000,
-      });
-      const parsed = parseEvidenceVerdict(
-        verdictResponse.output_text ?? '',
-        articles.map((a) => a.passages).join('\n\n')
-      );
-      results[item] = { ...parsed, articles: articles.map(({ title, url }) => ({ title, url })) };
-    } catch (error) {
-      if (error instanceof SpendLimitError) throw error;
-      results[item] = {
-        verdict: 'not_found',
-        quote: '',
-        url: '',
-        quoteVerified: false,
-        otherAnswers: [],
-        reason: `check failed: ${error instanceof Error ? error.message : String(error)}`,
-        decision: 'hold',
-        articles: [],
-      };
-    }
+    results[item] = await checkQuestionEvidence(candidate.question, candidate.theme, deps, {
+      holdTimeSensitive,
+    });
     console.log(`  ${item}: ${results[item].decision} | $${tracker.totalUsd.toFixed(4)}`);
   }
 
@@ -1047,6 +977,7 @@ async function commandVerify(config: EvalConfig, flags: Map<string, string | tru
       {
         model,
         queryModel: TRIVIA_AI_REQUEST_CONFIG.model,
+        holdTimeSensitive,
         createdAt: new Date().toISOString(),
         costUsd: tracker.totalUsd,
         results,
