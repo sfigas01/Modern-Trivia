@@ -160,6 +160,24 @@ Order: `generate` → owner rates → `facts.csv` → `verify` → `repeats` →
 
 Record the outcome of each rule in STE-304.
 
+## Round 4: today's date and theme history (STE-305)
+
+STE-305 gave Guardian today's date, plus rules to write past events in the past tense, keep a theme inside its time window, and use only still-current records and "firsts". Round 4 (`--config test/fixtures/question-eval/round-4.json`) reruns round 3's eight themes with 3 simulated games and 2 questions per game. There is no theme brief.
+
+| Arm   | What it is                                                                                                                             |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **A** | Guardian with today's date and no history.                                                                                             |
+| **H** | Guardian with today's date and this arm's earlier games for the theme as `existingExamples`, as the staging route passes DB questions. |
+
+Order: `generate` → `repeats`. An agent hand-reads every generated question from all 3 games for date errors and reports only the counts, never the questions or answers. Owner rating is optional.
+
+### Round 4 decision rules (fixed before any results)
+
+1. **Date.** No generated question, in either arm or any game, may describe an event before the run date as upcoming or scheduled. No "Movies of 2026" question may fall outside 2026.
+2. **Repeats.** H's repeat rate in games 2 and 3 is no higher than round 3's history arm (0%) plus noise: at most **10%**. It must also be no higher than A's.
+
+Record the outcome of each rule in STE-305.
+
 ## Code
 
 | File                                                 | Purpose                                                                                                  |
@@ -170,6 +188,7 @@ Record the outcome of each rule in STE-304.
 | `test/fixtures/question-eval/config.json`            | Round 1: themes, arms, anchors, models                                                                   |
 | `test/fixtures/question-eval/round-2.json`           | Round 2: arms A and A2, planted false questions, verifier model                                          |
 | `test/fixtures/question-eval/round-3.json`           | Round 3: arms A and T (theme brief + repeat filter), 8 owner-chosen themes, 3 games per theme            |
+| `test/fixtures/question-eval/round-4.json`           | Round 4 (STE-305): arms A and H (Guardian with date, with and without theme history), round 3 themes     |
 | `server/lib/trivia-style-guide.ts`                   | Writer style guide v2 and judge calibration v2, written from round 1 owner notes                         |
 | `script/question-eval-rating-page.html`              | Owner rating page template (no data; `rating-page` fills it per run)                                     |
 | [trivia_quality_rubric.md](trivia_quality_rubric.md) | The definition of a good question                                                                        |
