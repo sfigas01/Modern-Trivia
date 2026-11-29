@@ -11,3 +11,10 @@ export const TRIVIA_AI_REQUEST_CONFIG = {
 
 // Dispute analysis intentionally remains on GPT-4o.
 export const DISPUTE_ANALYSIS_MODEL = 'gpt-4o' as const;
+
+/**
+ * Question evidence check (STE-306): a cheap model proposes Wikipedia searches, and a stronger
+ * model judges the fetched passages. These were the models used in the offline eval (STE-304).
+ */
+export const EVIDENCE_QUERY_REQUEST_CONFIG = TRIVIA_AI_REQUEST_CONFIG;
+export const EVIDENCE_VERDICT_MODEL = 'gpt-6.1-sol' as const;
