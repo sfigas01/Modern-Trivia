@@ -39,6 +39,11 @@ export interface ArmSpec {
   generator: 'guardian' | 'guardian-wikipedia' | 'guardian-themed';
   /** Optional style guide passed to Guardian (see trivia-style-guide.ts). */
   styleGuide?: 'v2';
+  /**
+   * "guardian" only: pass this arm's earlier games for the theme as existingExamples, as the
+   * staging route passes a topic's DB questions (STE-305).
+   */
+  history?: boolean;
 }
 
 /** Round 1 files predate per-run arm specs; they always had these two arms. */

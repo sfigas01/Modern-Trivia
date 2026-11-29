@@ -300,6 +300,19 @@ const QUESTION_RULES = (pillar: string) => `Rules:
 - If you cannot provide a verifiable source for a question, write a different question instead.
 - pillar must be "${pillar}".`;
 
+/** Today's date as YYYY-MM-DD (UTC), the form the date rules show the model. */
+function formatPromptDate(now: Date): string {
+  return now.toISOString().slice(0, 10);
+}
+
+// STE-305: the model does not know today's date. Without it, Guardian wrote "is scheduled for
+// 2026" about films already released, and used records or "firsts" that had since changed.
+const DATE_RULES = (
+  now: Date
+) => `- Today's date is ${formatPromptDate(now)}. Write about anything that happened before today in the past tense. Never describe it as upcoming or scheduled.
+- If the topic names a time window (for example "recent", "this year" or a specific year), keep every question inside that window as of today.
+- For records, "firsts", "latest" or current title holders, use only facts you are sure are still true today. Otherwise write a different question.`;
+
 function isHardFailure(q: PendingQuestion): boolean {
   return (
     q.aiAnalysis.factCheck.verdict === 'fail' ||
@@ -368,6 +381,11 @@ export interface GenerateQuestionsOptions {
    * any production route opts in.
    */
   styleGuide?: string;
+  /**
+   * The date the generation and repair prompts treat as today (STE-305). Defaults to the
+   * current time; tests pass a fixed date.
+   */
+  now?: Date;
 }
 
 function buildStyleGuideBlock(styleGuide: string | undefined): string {
@@ -382,6 +400,7 @@ async function repairQuestion(
   existingExamples: ExistingExample[] = [],
   options: GenerateQuestionsOptions = {}
 ): Promise<PendingQuestion | null> {
+  const now = options.now ?? new Date();
   const originalJson = JSON.stringify(
     {
       id: original.id,
@@ -414,6 +433,7 @@ Return valid JSON for exactly ONE question using this schema:
 ${QUESTION_JSON_SCHEMA(pillar)}
 
 ${QUESTION_RULES(pillar)}
+${DATE_RULES(now)}
 ${buildNegativeExamplesBlock(existingExamples)}${buildStyleGuideBlock(options.styleGuide)}`;
 
   try {
@@ -465,6 +485,9 @@ export async function generateQuestions(
 ): Promise<PendingQuestion[]> {
   const normalizedCount = Math.max(1, Math.min(20, Math.floor(count || 1)));
   const startedAt = Date.now();
+  // Resolve "today" once so the generation and repair prompts in one call share the same date.
+  const now = options.now ?? new Date();
+  const promptOptions: GenerateQuestionsOptions = { ...options, now };
 
   console.info('[guardian] Generating questions', {
     topic,
@@ -491,6 +514,7 @@ Return only valid JSON in this exact envelope:
 }
 
 ${QUESTION_RULES(pillar)}
+${DATE_RULES(now)}
 - Return exactly ${normalizedCount} items, one per coverage cell above, in the same order.
 ${buildNegativeExamplesBlock(existingExamples)}${buildStyleGuideBlock(options.styleGuide)}`;
 
@@ -637,7 +661,7 @@ ${buildNegativeExamplesBlock(existingExamples)}${buildStyleGuideBlock(options.st
 
     const repairResults = await Promise.all(
       toRepair.map((q) =>
-        repairQuestion(q, topic, pillar, describeFailures(q), existingExamples, options)
+        repairQuestion(q, topic, pillar, describeFailures(q), existingExamples, promptOptions)
       )
     );
 

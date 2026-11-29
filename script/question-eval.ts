@@ -262,15 +262,19 @@ function guardianVerdictOf(analysis: unknown): GuardianVerdict | null {
 
 /**
  * A Guardian arm: the existing staging generator, called as /api/staging/generate calls it,
- * optionally with a style guide.
+ * optionally with a style guide and, with `history`, the theme's earlier games as examples.
  */
 async function generateGuardian(
   spec: ArmSpec,
   theme: EvalTheme,
-  count: number
+  count: number,
+  history: EvalQuestion[]
 ): Promise<ArmOutput> {
   const options = spec.styleGuide === 'v2' ? { styleGuide: WRITER_STYLE_GUIDE_V2 } : {};
-  const generated = await generateQuestions(theme.theme, count, theme.pillar, [], options);
+  const examples = spec.history
+    ? history.map((q) => ({ question: q.question, answer: q.answer }))
+    : [];
+  const generated = await generateQuestions(theme.theme, count, theme.pillar, examples, options);
   const questions = generated.flatMap((q) => {
     const normalized = normalizeGeneratedQuestion(q, theme.pillar);
     return normalized ? [{ question: normalized, guardian: guardianVerdictOf(q.aiAnalysis) }] : [];
@@ -528,7 +532,7 @@ async function commandGenerate(
         ? groundedArm(theme, n)
         : spec.generator === 'guardian-themed'
           ? generateThemed(openai, theme, n, history)
-          : generateGuardian(spec, theme, n),
+          : generateGuardian(spec, theme, n, history),
     now: Date.now,
     log: (m: string) => console.log(m),
   };

@@ -67,6 +67,7 @@ vi.mock('./lib/novelty-filter', () => ({ filterNovelQuestions: vi.fn() }));
 
 import { computeStrategyQuotas, generateQuestions } from './lib/guardian';
 import { filterNovelQuestions } from './lib/novelty-filter';
+import { selectTopicContext } from './lib/topic-context';
 
 const adminRole = { userId: 'admin-user' };
 
@@ -154,5 +155,69 @@ describe('POST /api/staging/generate — Mixed pillar strategy quotas (STE-249)'
     expect(callsByPillar.get('GlobalEh')).toBe(6);
     expect(callsByPillar.get('FreshPrints')).toBe(5);
     expect(callsByPillar.get('GreatOutdoors')).toBe(3);
+  });
+});
+
+describe('POST /api/staging/generate — topic history (STE-305)', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    authMocks.isAuthenticated.mockImplementation((_req, _res, next) => next());
+    authMocks.setupAuth.mockImplementation(async (app) => {
+      app.use((req, _res, next) => {
+        (req as Request & { user: TestUser }).user = {
+          claims: { sub: 'admin-user' },
+          expires_at: Date.now(),
+        };
+        next();
+      });
+    });
+    vi.mocked(generateQuestions).mockResolvedValue([]);
+    vi.mocked(filterNovelQuestions).mockResolvedValue({ kept: [], dropped: [] });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("passes the topic's earlier DB questions to Guardian as existingExamples", async () => {
+    const existingRows = [existingRow('h1', 'GlobalEh'), existingRow('h2', 'TimeCapsule')];
+    const history = [{ question: 'Question h1?', answer: 'Answer h1' }];
+    vi.mocked(selectTopicContext).mockReturnValue(history);
+
+    dbMocks.select
+      .mockReturnValueOnce(createQueryMock([adminRole]))
+      .mockReturnValueOnce(createQueryMock(existingRows));
+
+    await request(await buildTestApp())
+      .post('/api/staging/generate')
+      .send({ topic: 'Hockey', count: 5, pillar: 'GlobalEh' })
+      .expect(201);
+
+    expect(selectTopicContext).toHaveBeenCalledWith({
+      topic: 'Hockey',
+      pillar: 'GlobalEh',
+      existing: existingRows,
+    });
+    expect(generateQuestions).toHaveBeenCalledTimes(1);
+    expect(generateQuestions).toHaveBeenCalledWith('Hockey', 5, 'GlobalEh', history);
+  });
+
+  it('passes per-pillar history on a Mixed request', async () => {
+    const existingRows = [existingRow('h1', 'GlobalEh')];
+    vi.mocked(selectTopicContext).mockImplementation(({ pillar }) => [
+      { question: `History for ${pillar}?`, answer: 'An answer' },
+    ]);
+
+    dbMocks.select
+      .mockReturnValueOnce(createQueryMock([adminRole]))
+      .mockReturnValueOnce(createQueryMock(existingRows));
+
+    await request(await buildTestApp())
+      .post('/api/staging/generate')
+      .send({ topic: 'Hockey', count: 20, pillar: 'Mixed' })
+      .expect(201);
+
+    const calls = vi.mocked(generateQuestions).mock.calls;
+    expect(calls.length).toBeGreaterThan(0);
+    for (const [, , pillarArg, examplesArg] of calls) {
+      expect(examplesArg).toEqual([{ question: `History for ${pillarArg}?`, answer: 'An answer' }]);
+    }
   });
 });
