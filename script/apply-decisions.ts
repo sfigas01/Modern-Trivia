@@ -69,6 +69,18 @@ function loadEnvLocal(): Record<string, string> {
   return env;
 }
 
+/** The app allows about 100 requests a minute; on 429, wait as told (or back off) and retry. */
+async function withRetry(send: () => Promise<Response>): Promise<Response> {
+  for (let attempt = 1; ; attempt++) {
+    const res = await send();
+    if (res.status !== 429 || attempt >= 8) return res;
+    const retryAfter = Number(res.headers.get('retry-after'));
+    const waitMs = retryAfter > 0 ? retryAfter * 1000 : Math.min(2 ** attempt * 5000, 60_000);
+    console.log(`  rate limited; waiting ${Math.round(waitMs / 1000)}s`);
+    await new Promise((r) => setTimeout(r, waitMs));
+  }
+}
+
 function client(baseUrl: string, apiKey: string) {
   const root = baseUrl.replace(/\/$/, '');
   const headers = { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' };
@@ -83,9 +95,10 @@ function client(baseUrl: string, apiKey: string) {
       let total = Infinity;
       for (const size of [200, 150, 100, 75, 50, 40, 30, 25, 20, 10]) {
         for (let offset = 0; ; offset += size) {
-          const res = await fetch(
-            `${root}/api/admin/questions?status=all&limit=${size}&offset=${offset}`,
-            { headers }
+          const res = await withRetry(() =>
+            fetch(`${root}/api/admin/questions?status=all&limit=${size}&offset=${offset}`, {
+              headers,
+            })
           );
           if (!res.ok) throw new Error(`GET /api/admin/questions returned HTTP ${res.status}`);
           const page = (await res.json()) as { questions: CurrentQuestion[]; total: number };
@@ -98,11 +111,13 @@ function client(baseUrl: string, apiKey: string) {
       throw new Error(`Could only read ${byId.size} of ${total} questions. Nothing was written.`);
     },
     async patchField(id: string, field: string, value: unknown): Promise<void> {
-      const res = await fetch(`${root}/api/admin/questions/${encodeURIComponent(id)}/field`, {
-        method: 'PATCH',
-        headers,
-        body: JSON.stringify({ field, value, aiSuggested: field !== 'status' }),
-      });
+      const res = await withRetry(() =>
+        fetch(`${root}/api/admin/questions/${encodeURIComponent(id)}/field`, {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({ field, value, aiSuggested: field !== 'status' }),
+        })
+      );
       if (!res.ok)
         throw new Error(`PATCH ${field} on ${id.slice(0, 8)} returned HTTP ${res.status}`);
     },
