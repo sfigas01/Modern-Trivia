@@ -112,24 +112,44 @@ interface AdminQuestion extends LibraryQuestion {
   status: string;
 }
 
+/**
+ * Every approved question. The admin list sorts by createdAt only and most questions share an
+ * import timestamp, so one paging pass can repeat or skip rows. Page several ways, merge by id,
+ * and stop only once every question (the endpoint's unfiltered total) has been seen.
+ */
 async function fetchApprovedQuestions(baseUrl: string, apiKey: string): Promise<AdminQuestion[]> {
   const root = baseUrl.replace(/\/$/, '');
-  const all: AdminQuestion[] = [];
-  for (let offset = 0; ; offset += 200) {
-    const res = await fetch(
-      `${root}/api/admin/questions?status=approved&limit=200&offset=${offset}`,
-      {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${apiKey}` },
+  const byId = new Map<string, AdminQuestion>();
+  let total = Infinity;
+  for (const size of [200, 150, 100, 75, 50, 40, 30, 25, 20, 10]) {
+    for (let offset = 0; ; offset += size) {
+      let res: Response;
+      for (let attempt = 1; ; attempt++) {
+        res = await fetch(`${root}/api/admin/questions?status=all&limit=${size}&offset=${offset}`, {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${apiKey}` },
+        });
+        // The app allows about 100 requests a minute; wait and retry when rate-limited.
+        if (res.status !== 429 || attempt >= 8) break;
+        const retryAfter = Number(res.headers.get('retry-after'));
+        await new Promise((r) => setTimeout(r, retryAfter > 0 ? retryAfter * 1000 : 15_000));
       }
-    );
-    if (!res.ok) throw new Error(`GET /api/admin/questions returned HTTP ${res.status}`);
-    const page = (await res.json()) as { questions: AdminQuestion[] };
-    all.push(...page.questions);
-    if (page.questions.length < 200) break;
+      if (!res.ok) throw new Error(`GET /api/admin/questions returned HTTP ${res.status}`);
+      const page = (await res.json()) as { questions: AdminQuestion[]; total: number };
+      total = page.total;
+      for (const q of page.questions) byId.set(q.id, q);
+      if (page.questions.length < size) break;
+    }
+    if (byId.size >= total) {
+      // Sort by id so runs and resumes see a stable order.
+      return [...byId.values()]
+        .filter((q) => q.status === 'approved')
+        .sort((a, b) => a.id.localeCompare(b.id));
+    }
   }
-  // The endpoint orders by createdAt; sort by id so runs and resumes see a stable order.
-  return all.filter((q) => q.status === 'approved').sort((a, b) => a.id.localeCompare(b.id));
+  throw new Error(
+    `Could only read ${byId.size} of ${total} questions; not checking a partial library.`
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -353,7 +373,7 @@ async function main(): Promise<void> {
   );
   if (flags.get('dry-run')) {
     console.log(
-      `Dry run: no AI calls. A full run costs about $${(questions.length * 0.01).toFixed(2)} for the Wikipedia check plus under $0.50 for duplicates (cap $${maxUsd.toFixed(2)}).`
+      `Dry run: no AI calls. A full run costs about $${(questions.length * 0.005).toFixed(2)} for the Wikipedia check plus under $0.50 for duplicates (cap $${maxUsd.toFixed(2)}).`
     );
     return;
   }
