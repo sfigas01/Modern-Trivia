@@ -16,22 +16,20 @@
  * about 6% of correct answers were held. Guardian's model-memory fact check passed wrong answers
  * in every round.
  *
- * This module has no route or UI. STE-308 wires it into staging generation. Its network and
- * model calls are injected so it can be tested without either.
+ * Staging generation runs it on every generated question (STE-308, see
+ * server/lib/staging-evidence.ts). Its network and model calls are injected so it can be tested
+ * without either.
  */
+
+import type { HoldReason } from '@shared/models/question-evidence';
 
 export const QUESTION_EVIDENCE_VERSION = 'question-evidence-v1' as const;
 
 export type EvidenceVerdict = 'supported' | 'contradicted' | 'not_found';
 export type EvidenceDecision = 'pass' | 'fail' | 'hold';
 
-/** Why a question is held, in words that do not reveal the answer. */
-export type HoldReason =
-  | 'no_supporting_quote'
-  | 'quote_not_in_article'
-  | 'time_sensitive'
-  | 'no_articles_found'
-  | 'check_failed';
+// Hold reasons and their plain-language text live in shared/ so the admin screen can show them.
+export { HOLD_REASON_TEXT, type HoldReason } from '@shared/models/question-evidence';
 
 /** The parts of a question the check needs. Structurally compatible with stored questions. */
 export interface EvidenceClaim {
@@ -391,15 +389,6 @@ export function decideEvidence(
   if (timeSensitive && (context.holdTimeSensitive ?? true)) holdReasons.push('time_sensitive');
   return { decision: holdReasons.length > 0 ? 'hold' : 'pass', holdReasons, timeSensitive };
 }
-
-/** Plain-language hold reasons for the review screen. None of them reveals the answer. */
-export const HOLD_REASON_TEXT: Record<HoldReason, string> = {
-  no_supporting_quote: 'Wikipedia did not confirm the answer.',
-  quote_not_in_article: 'The checker quoted text that is not in the article.',
-  time_sensitive: 'The claim can change over time (a record, "current", "first", a recent date).',
-  no_articles_found: 'No matching Wikipedia article was found.',
-  check_failed: 'The check could not run.',
-};
 
 // ---------------------------------------------------------------------------
 // Running the check

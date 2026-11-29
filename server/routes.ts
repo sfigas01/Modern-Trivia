@@ -29,6 +29,8 @@ import { detectDuplicates } from './lib/duplicate-detector';
 import { batchFactCheck } from './lib/verifier';
 import { selectTopicContext } from './lib/topic-context';
 import { filterNovelQuestions } from './lib/novelty-filter';
+import { gateStagingQuestions } from './lib/staging-evidence';
+import { requiresSourceCheck } from '@shared/models/question-evidence';
 import {
   questionTierExpr,
   cooldownExpiresAtExpr,
@@ -55,6 +57,10 @@ const stagingGenerateSchema = z.object({
   count: z.coerce.number().int().min(1).max(20),
   pillar: z.union([z.enum(VALID_PILLARS), z.literal('Mixed')]),
 });
+
+// A held or unchecked question needs `sourceChecked: true`, sent by the review screen only after
+// the admin has revealed the answer and the evidence (STE-308).
+const stagingPromoteSchema = z.object({ sourceChecked: z.boolean().optional() }).strict();
 
 const disputeUpdateSchema = z
   .object({
@@ -942,18 +948,34 @@ export async function registerRoutes(
         });
       }
 
+      // Correctness gate (STE-308): every kept question is checked against Wikipedia. Fail is
+      // dropped, hold is staged for a source check, pass is staged as normal. Logs carry ids,
+      // verdicts and hold reasons only, never answers or quotes.
+      const gate = await gateStagingQuestions(kept, topic);
+      if (gate.failed.length > 0) {
+        console.info('[staging] Correctness gate dropped questions', {
+          topic,
+          dropped: gate.failed.length,
+          reasons: gate.failed.map((f) => ({
+            id: f.id,
+            verdict: f.verdict,
+            quoteVerified: f.quoteVerified,
+          })),
+        });
+      }
+      if (kept.length > 0) {
+        console.info('[staging] Correctness gate results', {
+          topic,
+          checked: kept.length,
+          passed: gate.passed,
+          held: gate.held.length,
+          failed: gate.failed.length,
+          holds: gate.held,
+        });
+      }
+
       const insertedQuestions =
-        kept.length > 0
-          ? await db
-              .insert(questions)
-              .values(
-                kept.map((q) => ({
-                  ...q,
-                  aiAnalysis: q.aiAnalysis,
-                }))
-              )
-              .returning()
-          : [];
+        gate.staged.length > 0 ? await db.insert(questions).values(gate.staged).returning() : [];
 
       res.status(201).json({
         message: 'Questions generated and added to staging successfully',
@@ -963,6 +985,9 @@ export async function registerRoutes(
         ).length,
         droppedAsConflict: dropped.filter((d) => d.reason === 'answer_conflict').length,
         droppedForReview: dropped.filter((d) => d.reason === 'review_required').length,
+        droppedByCorrectnessCheck: gate.failed.length,
+        verified: gate.passed,
+        heldForSourceCheck: gate.held.length,
         questions: insertedQuestions,
       });
     } catch (error) {
@@ -975,17 +1000,36 @@ export async function registerRoutes(
     }
   });
 
-  // Bulk-promote all pending staging questions to approved
+  // Bulk-promote pending staging questions that passed the correctness gate (STE-308). Held and
+  // unchecked questions stay pending: each needs a source check first.
   app.post('/api/staging/promote-all', isAuthenticated, isAdmin, async (req, res) => {
     try {
       const promoted = await db
         .update(questions)
         .set({ status: 'approved', updatedAt: new Date() })
-        .where(eq(questions.status, 'pending'))
+        .where(
+          and(
+            eq(questions.status, 'pending'),
+            sql`${questions.aiAnalysis} -> 'evidence' ->> 'decision' = 'pass'`
+          )
+        )
         .returning({ id: questions.id });
 
-      console.info('[staging] Bulk promoted all pending questions', { count: promoted.length });
-      res.json({ count: promoted.length, ids: promoted.map((q) => q.id) });
+      const [remaining] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(questions)
+        .where(eq(questions.status, 'pending'));
+      const skippedNeedsSourceCheck = Number(remaining?.count ?? 0);
+
+      console.info('[staging] Bulk promoted verified pending questions', {
+        count: promoted.length,
+        skippedNeedsSourceCheck,
+      });
+      res.json({
+        count: promoted.length,
+        ids: promoted.map((q) => q.id),
+        skippedNeedsSourceCheck,
+      });
     } catch (error) {
       console.error('Error bulk promoting questions:', error);
       res.status(500).json({ message: 'Failed to promote all questions' });
@@ -995,11 +1039,43 @@ export async function registerRoutes(
   app.post('/api/staging/:id/promote', isAuthenticated, isAdmin, async (req, res) => {
     try {
       const id = routeParam(req.params.id, 'id');
+      const body = stagingPromoteSchema.safeParse(req.body ?? {});
+      if (!body.success) {
+        return res
+          .status(422)
+          .json({ message: 'Invalid promote request', errors: body.error.issues });
+      }
+
+      const [current] = await db
+        .select({ aiAnalysis: questions.aiAnalysis })
+        .from(questions)
+        .where(eq(questions.id, id));
+      if (!current) {
+        return res.status(404).json({ message: 'Question not found' });
+      }
+
+      // STE-308: only a verified question can be promoted blind. A held or unchecked one needs
+      // the admin to reveal the answer and evidence and confirm the source check.
+      const needsSourceCheck = requiresSourceCheck(current.aiAnalysis);
+      if (needsSourceCheck && body.data.sourceChecked !== true) {
+        return res.status(409).json({
+          message: 'This question needs a source check. Reveal the answer and evidence first.',
+          code: 'source_check_required',
+        });
+      }
+
+      const aiAnalysis = needsSourceCheck
+        ? {
+            ...((current.aiAnalysis as Record<string, unknown> | null) ?? {}),
+            sourceCheck: { checkedBy: getUserId(req) ?? null, checkedAt: new Date().toISOString() },
+          }
+        : current.aiAnalysis;
 
       const [promoted] = await db
         .update(questions)
         .set({
           status: 'approved',
+          aiAnalysis,
           updatedAt: new Date(),
         })
         .where(eq(questions.id, id))
