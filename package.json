@@ -23,6 +23,7 @@
     "sweep:questions": "node --import tsx script/quality-sweep.ts",
     "benchmark": "node --import tsx script/quality-benchmark.ts",
     "eval:questions": "node --import tsx script/question-eval.ts",
+    "check:library": "node --import tsx script/library-check.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
