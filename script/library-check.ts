@@ -199,7 +199,12 @@ async function writePrivate(file: string, content: string): Promise<void> {
   await chmod(file, 0o600);
 }
 
+/** The tracker whose spend every checkpoint records (set in main). */
+let activeTracker: SpendTracker | null = null;
+
 async function saveResults(runDir: string, results: LibraryCheckResults): Promise<void> {
+  // Record spend with every checkpoint, so a resumed run starts from what was really spent.
+  if (activeTracker) results.costUsd = activeTracker.totalUsd;
   await writePrivate(path.join(runDir, 'results.json'), JSON.stringify(results, null, 2));
 }
 
@@ -298,6 +303,16 @@ async function runDuplicates(
   const byId = new Map(questions.map((q) => [q.id, q]));
   const previous = new Map(results.duplicates.pairs.map((p) => [`${p.a}|${p.b}`, p]));
   const judged: JudgedPair[] = new Array(candidates.length);
+  let done = 0;
+  // Keep distinct pairs too, so the judge's recall can be spot-checked; unjudged slots are left out.
+  const checkpoint = async (status: 'complete' | 'incomplete') => {
+    results.duplicates = {
+      status,
+      candidates: candidates.length,
+      pairs: judged.filter((p): p is JudgedPair => p !== undefined),
+    };
+    await saveResults(runDir, results);
+  };
   let next = 0;
   let failures = 0;
   const worker = async () => {
@@ -327,6 +342,7 @@ async function runDuplicates(
           ...pair,
           verdict: parseLibraryDuplicateVerdict(response.choices[0]?.message?.content ?? ''),
         };
+        if (++done % SAVE_EVERY === 0) await checkpoint('incomplete');
       } catch (error) {
         if (error instanceof Error && error.name === 'SpendLimitError') throw error;
         // Fixed category only: provider bodies can echo the questions.
@@ -336,14 +352,15 @@ async function runDuplicates(
       }
     }
   };
-  await Promise.all(Array.from({ length: JUDGE_CONCURRENCY }, worker));
-  results.duplicates = {
-    status: failures > 0 ? 'incomplete' : 'complete',
-    candidates: candidates.length,
-    // Keep distinct pairs too, so the judge's recall can be spot-checked.
-    pairs: judged,
-  };
-  await saveResults(runDir, results);
+  try {
+    await Promise.all(Array.from({ length: JUDGE_CONCURRENCY }, worker));
+  } catch (error) {
+    // Keep every verdict already paid for (for example when the spend cap is reached), so
+    // --run can reuse them instead of judging those pairs again.
+    await checkpoint('incomplete');
+    throw error;
+  }
+  await checkpoint(failures > 0 ? 'incomplete' : 'complete');
 }
 
 // ---------------------------------------------------------------------------
@@ -410,6 +427,7 @@ async function main(): Promise<void> {
 
   const tracker = new SpendTracker(maxUsd);
   tracker.totalUsd = results.costUsd;
+  activeTracker = tracker;
   installSpendTracking(tracker);
   const openai = new OpenAI({ apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY, maxRetries: 2 });
 
