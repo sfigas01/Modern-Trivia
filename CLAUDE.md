@@ -50,6 +50,12 @@ Scripts in `scripts/` run admin operations against a deployed app over HTTP with
 - **Answer secrecy, all review tools:** anything shown to the owner (summaries, review tables, review pages, chat, Linear, GitHub) never contains answers. Full results that a reviewing agent needs to judge flagged questions may contain answers only in private, gitignored files whose names say so (for example `reports/library-check/<run>/results-WITH-ANSWERS.json`). Never open, paste or summarize those files for the owner unless they ask about a specific question.
 - `npx tsx scripts/content-sweep-apply.ts [--phase=tags|acceptable] [--apply]` — defaults to dry-run; `--apply` is required to write. Never deletes; logs every change to `reports/`.
 
+### Library playability review (STE-318 / STE-319)
+
+- Follow `docs/guides/library-review-guide.md` when reviewing the library: three checks (correct, only one answer, not a duplicate), rescue before retiring, proposals in the owner's style, and every proposal fact-checked **before** the owner sees it.
+- `npm run check:library` is read-only; `npm run apply:decisions` defaults to a dry run, applies in small batches with read-back, never deletes (retire = status `rejected`) and writes an undo log.
+- Never show the owner an answer unless they ask about a specific question.
+
 ## Git, Branch, and Worktree Rules
 
 ### Core workflow

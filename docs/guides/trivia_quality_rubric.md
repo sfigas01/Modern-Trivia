@@ -20,6 +20,8 @@ Use `u` honestly rather than guessing. A high `u` rate is itself a finding: it m
 
 **one_answer** — `y` there is one defensible answer, and the accepted alternatives cover reasonable variants · `n` several answers are equally right, the wording is vague, or it depends on opinion.
 
+**Library playability.** For cleaning up the live library, the gates are applied as three checks (correct, only one answer, not a duplicate, including reversed pairs), each with its own test. How to run them, and how to recommend rewriting rather than retiring, is in [library-review-guide.md](library-review-guide.md).
+
 ## Fun (1–5)
 
 How good is it as **party** trivia, read aloud to a mixed group of Canadian adults?
