@@ -49,13 +49,13 @@ The script only sends `GET` requests to the app, so it cannot change production 
 
 Everything goes to `reports/library-check/<runId>/` (gitignored, files mode 0600):
 
-| File           | Contents                                           | Contains answers? |
-| -------------- | -------------------------------------------------- | ----------------- |
-| `results.json` | Evidence results, answer-shape flags, judged pairs | **Yes**           |
-| `flagged.json` | Question ids and flag kinds                        | No                |
-| `summary.md`   | Counts only                                        | No                |
+| File                        | Contents                                           | Contains answers? |
+| --------------------------- | -------------------------------------------------- | ----------------- |
+| `results-WITH-ANSWERS.json` | Evidence results, answer-shape flags, judged pairs | **Yes**           |
+| `flagged.json`              | Question ids and flag kinds                        | No                |
+| `summary.md`                | Counts only                                        | No                |
 
-**The owner also plays.** Do not show `results.json`, quotes, article titles or other answers to the owner, and do not paste them into Linear, GitHub or chat. The owner reviews a spoiler-free table: the question, why it failed, and a suggested fix or drop, with ⚠ where the fix hints at the answer.
+**The owner also plays.** The full results contain answers because a reviewer needs them to judge flagged questions and write fixes; the file name says so, and it stays private. Do not show `results-WITH-ANSWERS.json`, quotes, article titles or other answers to the owner, and do not paste them into Linear, GitHub or chat. The owner reviews a spoiler-free table: the question, why it failed, and a suggested fix or drop, with ⚠ where the fix hints at the answer.
 
 ## Cost and time
 

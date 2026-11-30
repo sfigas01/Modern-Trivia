@@ -19,7 +19,8 @@
  * proxy: use placeholders and set NODE_USE_ENV_PROXY=1.
  *
  * Output (gitignored, files mode 0600) in reports/library-check/<runId>/:
- *   results.json  full results WITH ANSWERS (quotes, sources, other answers) — never show the owner
+ *   results-WITH-ANSWERS.json  full results, including answers (quotes, sources, other answers).
+ *                  Needed to review a run; never show the owner, who also plays
  *   flagged.json  question ids and flag kinds only
  *   summary.md    counts only — safe to show the owner
  */
@@ -63,6 +64,8 @@ const EVIDENCE_CONCURRENCY = 3;
 const WIKIPEDIA_INTERVAL_MS = 500;
 const JUDGE_CONCURRENCY = 3;
 const SAVE_EVERY = 10;
+/** Named so nobody opens it by accident: it contains answers. */
+const RESULTS_FILE = 'results-WITH-ANSWERS.json';
 
 // ---------------------------------------------------------------------------
 // CLI and environment
@@ -205,7 +208,7 @@ let activeTracker: SpendTracker | null = null;
 async function saveResults(runDir: string, results: LibraryCheckResults): Promise<void> {
   // Record spend with every checkpoint, so a resumed run starts from what was really spent.
   if (activeTracker) results.costUsd = activeTracker.totalUsd;
-  await writePrivate(path.join(runDir, 'results.json'), JSON.stringify(results, null, 2));
+  await writePrivate(path.join(runDir, RESULTS_FILE), JSON.stringify(results, null, 2));
 }
 
 // ---------------------------------------------------------------------------
@@ -407,7 +410,10 @@ async function main(): Promise<void> {
       : new Date().toISOString().replace(/[:.]/g, '-');
   const runDir = path.join(REPORTS, runId);
   await mkdir(runDir, { recursive: true, mode: 0o700 });
-  const resultsPath = path.join(runDir, 'results.json');
+  // Older runs saved results.json; resume those too.
+  const resultsPath =
+    [RESULTS_FILE, 'results.json'].map((f) => path.join(runDir, f)).find((f) => existsSync(f)) ??
+    path.join(runDir, RESULTS_FILE);
   const results: LibraryCheckResults = existsSync(resultsPath)
     ? (JSON.parse(await readFile(resultsPath, 'utf8')) as LibraryCheckResults)
     : {
