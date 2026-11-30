@@ -28,6 +28,17 @@ describe('planSchema', () => {
     ).not.toThrow();
   });
 
+  it('accepts an empty accepted-answers list, which clears every alias', () => {
+    expect(() =>
+      planSchema.parse([{ row: 'B1', id: 'q1', reason: 'fix', changes: { acceptableAnswers: [] } }])
+    ).not.toThrow();
+    expect(() =>
+      planSchema.parse([
+        { row: 'B1', id: 'q1', reason: 'fix', changes: { acceptableAnswers: [''] } },
+      ])
+    ).toThrow();
+  });
+
   it('refuses other statuses, unknown fields, empty changes and non-https sources', () => {
     const bad = [
       { row: 'X', id: 'q1', reason: 'r', changes: { status: 'approved' } },
@@ -104,6 +115,13 @@ describe('toBatches', () => {
       [6, 7],
     ]);
     expect(toBatches([], 5, 20)).toEqual([]);
+  });
+
+  it('rejects batch sizes that would never finish', () => {
+    expect(() => toBatches([1, 2, 3], 1, 0)).toThrow('batch size');
+    expect(() => toBatches([1, 2, 3], 1, -2)).toThrow('batch size');
+    expect(() => toBatches([1, 2, 3], 1, Number.NaN)).toThrow('batch size');
+    expect(() => toBatches([1, 2, 3], -1, 5)).toThrow('first batch');
   });
 });
 

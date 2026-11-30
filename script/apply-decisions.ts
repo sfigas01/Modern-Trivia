@@ -207,8 +207,15 @@ async function main(): Promise<void> {
     console.log('Dry run: nothing written. Add --apply to write.');
     return;
   }
+  if (questions.length === 0) {
+    console.log('Nothing left to apply.');
+    return;
+  }
   const limit = Number(flags.get('limit') ?? questions.length);
+  if (!Number.isInteger(limit) || limit < 1)
+    throw new Error('--limit must be a whole number, 1 or more.');
   const todo = questions.slice(0, limit);
+  // toBatches rejects a non-positive or fractional batch size before anything is written.
   const batches = toBatches(
     todo,
     Number(flags.get('first') ?? 5),

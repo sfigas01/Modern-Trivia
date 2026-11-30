@@ -38,7 +38,8 @@ export const planEntrySchema = z
       .object({
         question: z.string().min(1).optional(),
         answer: z.string().min(1).optional(),
-        acceptableAnswers: z.array(z.string().min(1)).min(1).optional(),
+        // An empty list is valid: it removes every alias, and the canonical answer still counts.
+        acceptableAnswers: z.array(z.string().min(1)).optional(),
         explanation: z.string().min(1).optional(),
         sourceUrl: z.string().url().startsWith('https://').optional(),
         sourceName: z.string().min(1).optional(),
@@ -122,6 +123,12 @@ export function buildUndo(applied: FieldEdit[]): FieldEdit[] {
 
 /** Splits work into a small first batch, then regular batches. */
 export function toBatches<T>(items: T[], firstSize: number, size: number): T[][] {
+  if (!Number.isInteger(firstSize) || firstSize < 0) {
+    throw new Error('The first batch size must be a whole number, 0 or more.');
+  }
+  if (!Number.isInteger(size) || size < 1) {
+    throw new Error('The batch size must be a whole number, 1 or more.');
+  }
   const out: T[][] = [];
   let i = 0;
   if (firstSize > 0 && items.length > 0) {
