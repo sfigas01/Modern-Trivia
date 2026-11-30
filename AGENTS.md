@@ -47,6 +47,7 @@ Scripts in `scripts/` run admin operations against a deployed app over HTTP with
 ### Running the sweep
 
 - `npx tsx scripts/content-sweep.ts` — read-only; writes **answer-redacted** reports to `reports/` (gitignored). Reports must never contain answers (the operator may be a player).
+- **Answer secrecy, all review tools:** anything shown to the owner (summaries, review tables, review pages, chat, Linear, GitHub) never contains answers. Full results that a reviewing agent needs to judge flagged questions may contain answers only in private, gitignored files whose names say so (for example `reports/library-check/<run>/results-WITH-ANSWERS.json`). Never open, paste or summarize those files for the owner unless they ask about a specific question.
 - `npx tsx scripts/content-sweep-apply.ts [--phase=tags|acceptable] [--apply]` — defaults to dry-run; `--apply` is required to write. Never deletes; logs every change to `reports/`.
 
 ### Library playability review (STE-318 / STE-319)
