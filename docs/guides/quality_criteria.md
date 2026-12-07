@@ -1,5 +1,7 @@
 # Modern Trivia - App Context for Quality Review
 
+> **Superseded (2026-11-29).** This October 2026 context is out of date: it describes 200 questions in a JSON file, browser-stored custom questions and Replit, and its "avoid US-centric content" rule was replaced by the audience rule in `CONTENT_STRATEGY.md` v2.1. Use [trivia_quality_rubric.md](trivia_quality_rubric.md) for what makes a good question and [library-review-guide.md](library-review-guide.md) for reviewing the live library. Kept for history.
+
 ## Overview
 
 Modern Trivia is a browser-based multiplayer trivia party game designed for local teams (2-6 teams) playing together. The app was created using ChatGPT, Replit, and Codex, with Claude Code used for documentation updates.

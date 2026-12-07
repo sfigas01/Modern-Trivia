@@ -6,6 +6,17 @@
 
 > **Update (STE-219, Railway migration):** the app now runs on Railway and signs users in with Google. Auth lives in `server/auth/auth.ts` (the API-key bypass is unchanged). Store `ADMIN_API_KEY` in Railway variables, not Replit Secrets. `ADMIN_API_KEY_USER_ID` is a `users.id`; existing ids were preserved by email matching, so a value set before the migration still works. Set `PROD_URL=https://superquestly.up.railway.app` in `.env.local`. The Replit details below are kept as the original design record.
 
+> **Running from a Claude Code cloud session:** the owner's Modern-Trivia cloud environment stores the production `ADMIN_API_KEY` as a network secret for `superquestly.up.railway.app`. Its proxy adds the real key to every request to that host, so no session ever holds the value. The scripts still need a `.env.local` to start, so create one (it is gitignored) with a placeholder key:
+>
+> ```
+> ADMIN_API_KEY=proxy-injected
+> PROD_URL=https://superquestly.up.railway.app
+> ```
+>
+> The proxy overwrites the placeholder. Never replace it with the real key. If the key is rotated in Railway, the owner must update the saved network secret too, or requests return 401. This covers production only; preview needs its own secret for its own host.
+
+> **Update (STE-318 / STE-319, 2026-11-29):** for checking the live library against the owner's playability rules, use the newer tools instead of this sweep's fact check, which judges from model memory and applies the older editorial rules. See [library-review-guide.md](library-review-guide.md) (how to review and recommend), [library-check.md](library-check.md) (`npm run check:library`, read-only) and [apply-decisions.md](apply-decisions.md) (`npm run apply:decisions`, dry run and undo).
+
 ---
 
 ## Part 1: Auth Middleware Analysis
