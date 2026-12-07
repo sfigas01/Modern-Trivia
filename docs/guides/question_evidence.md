@@ -61,9 +61,27 @@ The owner reviews without seeing answers. The eval showed that a quick read is n
 - **Edits** (`PATCH /api/questions/:id`, `PATCH /api/admin/questions/:id/field`): changing `question`, `answer`, `acceptableAnswers`, `explanation` or `sourceUrl` on a question with stored evidence turns its decision into `hold` with reason `edited_after_check`, so an edited question can no longer be promoted blind. The old evidence is kept for reference.
 - **Promote all** (`POST /api/staging/promote-all`): promotes only pending questions whose stored decision is `pass`, and returns `skippedNeedsSourceCheck` for the rest.
 - **Review screen** (`client/src/pages/admin-staging.tsx`): the card shows "Verified on Wikipedia: quote confirmed in the article", or "Needs a source check" with the hold reasons. The quote, source link, article titles, other answers, suggested accepted answers and the checker's note appear only after "Reveal answer".
-- **Timing:** a 20-question batch (the largest the screen allows) adds roughly 30–60 seconds. That is well inside the server's 10-minute request timeout, and the existing AI rate limiter still applies.
+- **Timing:** with a Wikimedia access token (see below), a 20-question batch (the largest the screen allows) should add roughly 30–60 seconds. Without one, production batches took 4–5 minutes (about 25 seconds per question) because Wikipedia throttles cloud servers. The existing AI rate limiter still applies.
 
 The status helpers and hold-reason text shared by the server and the screen live in `shared/models/question-evidence.ts`.
+
+## Wikimedia access token (STE-325)
+
+Wikipedia treats requests from cloud servers (Railway, Claude Code cloud sessions) as anonymous traffic and throttles them to about **one question a minute**. A Wikimedia personal access token raises that to about **20 questions a minute**.
+
+- **Variable:** `WIKIMEDIA_ACCESS_TOKEN` (optional; listed by name in `.env.example`).
+- **When set:** every request to `en.wikipedia.org` carries `Authorization: Bearer <token>`. The token is sent to no other host and is never logged.
+- **When unset or blank:** requests are anonymous, exactly as before. The check still works, only slower.
+- **Where it applies:** every caller of `createWikipediaClient` reads it by default, so staging generation, `npm run check:library` and the eval all use it when it is set. Pass `accessToken` to override it in code or tests.
+
+**How to set it up (owner):**
+
+1. Sign in at meta.wikimedia.org (any Wikipedia account works) and open `Special:OAuthConsumerRegistration/propose/oauth2`.
+2. Propose an **owner-only** OAuth 2.0 consumer: any name (for example "Modern Trivia correctness check"), tick "This consumer is for use only by <your username>", and grant only **Basic rights**. No other permissions are needed; the check only reads.
+3. Submit. The page shows the **access token** once. Copy it.
+4. In Railway: project **Modern Trivia** → service `modern-trivia` → **Variables** → New variable, name `WIKIMEDIA_ACCESS_TOKEN`, paste the token. Railway redeploys the service.
+5. For local script runs (`npm run check:library`, `npm run eval:questions`), set it in the shell environment the same way as `AI_INTEGRATIONS_OPENAI_API_KEY`. The scripts read it from `process.env` only; `script/library-check.ts` reads `.env.local` for `ADMIN_API_KEY` and `PROD_URL` but does not load this variable from it.
+6. Never commit the token or paste it into chat, PRs, Linear or logs. If it is exposed, revoke it at `Special:OAuthManageMyGrants` and create a new one.
 
 ## Measured performance
 

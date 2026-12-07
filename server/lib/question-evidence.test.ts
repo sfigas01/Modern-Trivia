@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   HOLD_REASON_TEXT,
@@ -419,6 +419,55 @@ describe('createWikipediaClient', () => {
       url: 'https://en.wikipedia.org/wiki/Mauna_Loa',
       text: 'Body.',
     });
+  });
+});
+
+describe('createWikipediaClient access token (STE-325)', () => {
+  const searchBody = JSON.stringify({ query: { search: [{ title: 'Mauna Loa' }] } });
+  const makeClient = (accessToken?: string) => {
+    const fetchMock = vi.fn(async () => new Response(searchBody, { status: 200 }));
+    const client = createWikipediaClient({
+      fetch: fetchMock as unknown as typeof fetch,
+      sleep: async () => undefined,
+      minIntervalMs: 0,
+      ...(accessToken === undefined ? {} : { accessToken }),
+    });
+    const headers = async () => {
+      await client.searchTitles('Mauna Loa', 1);
+      const calls = fetchMock.mock.calls as unknown as Array<[string, RequestInit]>;
+      return calls[0][1].headers as Record<string, string>;
+    };
+    return headers;
+  };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('sends the token from WIKIMEDIA_ACCESS_TOKEN as a Bearer header', async () => {
+    vi.stubEnv('WIKIMEDIA_ACCESS_TOKEN', 'fake-test-token');
+    const headers = await makeClient()();
+    expect(headers.Authorization).toBe('Bearer fake-test-token');
+    expect(headers['User-Agent']).toMatch(/modern-trivia/);
+  });
+
+  it('sends no Authorization header when the variable is unset', async () => {
+    vi.stubEnv('WIKIMEDIA_ACCESS_TOKEN', undefined);
+    const headers = await makeClient()();
+    expect(headers).not.toHaveProperty('Authorization');
+    expect(headers['User-Agent']).toMatch(/modern-trivia/);
+  });
+
+  it('treats an empty or blank variable as unset', async () => {
+    vi.stubEnv('WIKIMEDIA_ACCESS_TOKEN', '   ');
+    expect(await makeClient()()).not.toHaveProperty('Authorization');
+  });
+
+  it('prefers an explicit accessToken option over the environment', async () => {
+    vi.stubEnv('WIKIMEDIA_ACCESS_TOKEN', 'fake-env-token');
+    expect((await makeClient('fake-option-token')()).Authorization).toBe(
+      'Bearer fake-option-token'
+    );
   });
 });
 
