@@ -36,6 +36,13 @@ import {
   requiresSourceCheck,
 } from '@shared/models/question-evidence';
 import {
+  buildReviewRecord,
+  reviewFeedbackSchema,
+  reviewFeedbackShape,
+  summarizeReviewReasons,
+  withReview,
+} from '@shared/models/review-reasons';
+import {
   questionTierExpr,
   cooldownExpiresAtExpr,
   logQuestionPoolBackfill,
@@ -64,7 +71,10 @@ const stagingGenerateSchema = z.object({
 
 // A held or unchecked question needs `sourceChecked: true`, sent by the review screen only after
 // the admin has revealed the answer and the evidence (STE-308).
-const stagingPromoteSchema = z.object({ sourceChecked: z.boolean().optional() }).strict();
+// STE-326: an optional review record (reasons and a note) may come with a promote after a fix.
+const stagingPromoteSchema = z
+  .object({ ...reviewFeedbackShape, sourceChecked: z.boolean().optional() })
+  .strict();
 
 const disputeUpdateSchema = z
   .object({
@@ -1003,8 +1013,14 @@ export async function registerRoutes(
         });
       }
 
+      // STE-326: keep the topic typed here with each question, so review reasons can be counted
+      // per topic. Metadata only; it does not change what is generated.
+      const toStage = gate.staged.map((q) => ({
+        ...q,
+        aiAnalysis: { ...(q.aiAnalysis as Record<string, unknown>), topic },
+      }));
       const insertedQuestions =
-        gate.staged.length > 0 ? await db.insert(questions).values(gate.staged).returning() : [];
+        toStage.length > 0 ? await db.insert(questions).values(toStage).returning() : [];
 
       res.status(201).json({
         message: 'Questions generated and added to staging successfully',
@@ -1076,7 +1092,7 @@ export async function registerRoutes(
       }
 
       const [current] = await db
-        .select({ aiAnalysis: questions.aiAnalysis })
+        .select({ aiAnalysis: questions.aiAnalysis, category: questions.category })
         .from(questions)
         .where(eq(questions.id, id));
       if (!current) {
@@ -1093,12 +1109,27 @@ export async function registerRoutes(
         });
       }
 
-      const aiAnalysis = needsSourceCheck
+      let aiAnalysis = needsSourceCheck
         ? {
             ...((current.aiAnalysis as Record<string, unknown> | null) ?? {}),
             sourceCheck: { checkedBy: getUserId(req) ?? null, checkedAt: new Date().toISOString() },
           }
         : current.aiAnalysis;
+
+      // STE-326: reasons or a note on a promote mean the owner fixed the question first.
+      const { reasons, note } = body.data;
+      if (reasons.length > 0 || note) {
+        aiAnalysis = withReview(
+          aiAnalysis,
+          buildReviewRecord({
+            action: 'fixed',
+            feedback: { reasons, note },
+            aiAnalysis: current.aiAnalysis,
+            category: current.category,
+            reviewedBy: getUserId(req) ?? null,
+          })
+        );
+      }
 
       const [promoted] = await db
         .update(questions)
@@ -1121,14 +1152,39 @@ export async function registerRoutes(
     }
   });
 
+  // Rejecting keeps the row (status `rejected`). STE-326: optional reasons and a note are stored
+  // with it in `aiAnalysis.review`; a reject with no body still works in one click.
   app.post('/api/staging/:id/reject', isAuthenticated, isAdmin, async (req, res) => {
     try {
       const id = routeParam(req.params.id, 'id');
+      const body = reviewFeedbackSchema.safeParse(req.body ?? {});
+      if (!body.success) {
+        return res
+          .status(422)
+          .json({ message: 'Invalid reject request', errors: body.error.issues });
+      }
+
+      const [current] = await db
+        .select({ aiAnalysis: questions.aiAnalysis, category: questions.category })
+        .from(questions)
+        .where(eq(questions.id, id));
+      if (!current) {
+        return res.status(404).json({ message: 'Question not found' });
+      }
+
+      const review = buildReviewRecord({
+        action: 'rejected',
+        feedback: body.data,
+        aiAnalysis: current.aiAnalysis,
+        category: current.category,
+        reviewedBy: getUserId(req) ?? null,
+      });
 
       const [rejected] = await db
         .update(questions)
         .set({
           status: 'rejected',
+          aiAnalysis: withReview(current.aiAnalysis, review),
           updatedAt: new Date(),
         })
         .where(eq(questions.id, id))
@@ -1142,6 +1198,21 @@ export async function registerRoutes(
     } catch (error) {
       console.error('Error rejecting question:', error);
       res.status(500).json({ message: 'Failed to reject question' });
+    }
+  });
+
+  // STE-326: per-topic counts of why questions were rejected or fixed. Counts only: no notes,
+  // question text or answers.
+  app.get('/api/staging/review-reasons', isAuthenticated, isAdmin, async (_req, res) => {
+    try {
+      const rows = await db
+        .select({ aiAnalysis: questions.aiAnalysis })
+        .from(questions)
+        .where(sql`${questions.aiAnalysis} -> 'review' IS NOT NULL`);
+      res.json({ topics: summarizeReviewReasons(rows.map((r) => r.aiAnalysis)) });
+    } catch (error) {
+      console.error('Error summarizing review reasons:', error);
+      res.status(500).json({ message: 'Failed to load review reasons' });
     }
   });
 

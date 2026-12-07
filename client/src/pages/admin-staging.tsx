@@ -28,6 +28,7 @@ import {
   ShieldCheck,
   ShieldAlert,
   ExternalLink,
+  BarChart3,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -39,6 +40,28 @@ import {
   stagingEvidenceStatus,
   storedHoldReasons,
 } from '@shared/models/question-evidence';
+import {
+  REVIEW_NOTE_MAX_LENGTH,
+  REVIEW_REASONS,
+  REVIEW_REASON_TEXT,
+  type ReviewReason,
+  type TopicReasonCounts,
+} from '@shared/models/review-reasons';
+
+/** Optional reasons and note sent with a reject or a promote after a fix (STE-326). */
+interface ReviewFeedbackInput {
+  reasons: ReviewReason[];
+  note: string;
+}
+
+/** Request body fields for the feedback, or nothing when the owner gave none. */
+function feedbackBody(feedback: ReviewFeedbackInput): { reasons?: ReviewReason[]; note?: string } {
+  const note = feedback.note.trim();
+  return {
+    ...(feedback.reasons.length > 0 ? { reasons: feedback.reasons } : {}),
+    ...(note ? { note } : {}),
+  };
+}
 
 const SINGLE_PILLARS = ['GlobalEh', 'FreshPrints', 'TimeCapsule', 'GreatOutdoors'] as const;
 type SinglePillar = (typeof SINGLE_PILLARS)[number];
@@ -266,12 +289,25 @@ function QuestionCard({
   onReject,
 }: {
   question: StagingQuestion;
-  onPromote: (id: string, sourceChecked: boolean) => Promise<boolean>;
-  onReject: (id: string) => Promise<boolean>;
+  onPromote: (
+    id: string,
+    sourceChecked: boolean,
+    feedback: ReviewFeedbackInput
+  ) => Promise<boolean>;
+  onReject: (id: string, feedback: ReviewFeedbackInput) => Promise<boolean>;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [answerVisible, setAnswerVisible] = useState(false);
   const [acting, setActing] = useState(false);
+  // STE-326: optional one-tap reasons and note, sent with Reject or with a promote after a fix.
+  const [reasons, setReasons] = useState<ReviewReason[]>([]);
+  const [note, setNote] = useState('');
+  const [noteOpen, setNoteOpen] = useState(false);
+  const toggleReason = (reason: ReviewReason) =>
+    setReasons((prev) =>
+      prev.includes(reason) ? prev.filter((r) => r !== reason) : [...prev, reason]
+    );
+  const hasFeedback = reasons.length > 0 || note.trim().length > 0;
   const analysis = question.aiAnalysis;
   const health = overallHealth(question);
   // STE-308: only a verified question can be promoted in one click. Anything else needs the
@@ -281,11 +317,11 @@ function QuestionCard({
 
   const handlePromote = async () => {
     setActing(true);
-    if (!(await onPromote(question.id, !verified))) setActing(false);
+    if (!(await onPromote(question.id, !verified, { reasons, note }))) setActing(false);
   };
   const handleReject = async () => {
     setActing(true);
-    if (!(await onReject(question.id))) setActing(false);
+    if (!(await onReject(question.id, { reasons, note }))) setActing(false);
   };
 
   return (
@@ -438,6 +474,56 @@ function QuestionCard({
       </AnimatePresence>
 
       <CardContent className={`pt-0 ${expanded ? '' : 'pt-0'}`}>
+        <div className="space-y-2 pt-2" data-testid={`review-reasons-${question.id}`}>
+          <p className="text-xs text-muted-foreground">
+            What's wrong?{' '}
+            <span className="opacity-70">(optional, for Reject or a promote after a fix)</span>
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {REVIEW_REASONS.map((reason) => {
+              const selected = reasons.includes(reason);
+              return (
+                <button
+                  key={reason}
+                  type="button"
+                  onClick={() => toggleReason(reason)}
+                  aria-pressed={selected}
+                  disabled={acting}
+                  className={`text-xs px-2 py-0.5 rounded-full border transition-colors ${
+                    selected
+                      ? 'bg-primary/20 border-primary/60 text-foreground'
+                      : 'bg-white/5 border-white/15 text-muted-foreground hover:text-foreground'
+                  }`}
+                  data-testid={`reason-${reason}-${question.id}`}
+                >
+                  {REVIEW_REASON_TEXT[reason]}
+                </button>
+              );
+            })}
+            {!noteOpen && (
+              <button
+                type="button"
+                onClick={() => setNoteOpen(true)}
+                disabled={acting}
+                className="text-xs px-2 py-0.5 text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
+                data-testid={`button-add-note-${question.id}`}
+              >
+                + Add a note
+              </button>
+            )}
+          </div>
+          {noteOpen && (
+            <Input
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={REVIEW_NOTE_MAX_LENGTH}
+              placeholder="Note (optional)"
+              className="h-8 text-xs bg-white/5 border-white/10"
+              disabled={acting}
+              data-testid={`input-review-note-${question.id}`}
+            />
+          )}
+        </div>
         <div className="flex gap-2 justify-end pt-2">
           <Button
             variant="outline"
@@ -459,11 +545,15 @@ function QuestionCard({
             data-testid={`button-promote-${question.id}`}
           >
             <ThumbsUp className="w-3 h-3 mr-1" />
-            {verified
-              ? 'Promote'
-              : answerVisible
-                ? 'Source checked: promote'
-                : 'Reveal to check source'}
+            {!canPromote
+              ? 'Reveal to check source'
+              : hasFeedback
+                ? verified
+                  ? 'Fixed: promote'
+                  : 'Source checked, fixed: promote'
+                : verified
+                  ? 'Promote'
+                  : 'Source checked: promote'}
           </Button>
         </div>
       </CardContent>
@@ -558,13 +648,20 @@ export default function AdminStaging() {
     }
   };
 
-  const handlePromote = async (id: string, sourceChecked: boolean) => {
+  const handlePromote = async (
+    id: string,
+    sourceChecked: boolean,
+    feedback: ReviewFeedbackInput
+  ) => {
     try {
       const res = await fetch(`/api/staging/${id}/promote`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(sourceChecked ? { sourceChecked: true } : {}),
+        body: JSON.stringify({
+          ...(sourceChecked ? { sourceChecked: true } : {}),
+          ...feedbackBody(feedback),
+        }),
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { message?: string };
@@ -583,11 +680,16 @@ export default function AdminStaging() {
     }
   };
 
-  const handleReject = async (id: string) => {
+  const handleReject = async (id: string, feedback: ReviewFeedbackInput) => {
     try {
+      const body = feedbackBody(feedback);
+      const hasBody = Object.keys(body).length > 0;
       const res = await fetch(`/api/staging/${id}/reject`, {
         method: 'POST',
         credentials: 'include',
+        ...(hasBody
+          ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+          : {}),
       });
       if (!res.ok) throw new Error('Reject failed');
       setStagingQuestions((prev) => prev.filter((q) => q.id !== id));
@@ -636,6 +738,26 @@ export default function AdminStaging() {
       });
     } finally {
       setPromotingAll(false);
+    }
+  };
+
+  // STE-326: per-topic counts of why questions were rejected or fixed. Loaded on demand.
+  const [reasonSummary, setReasonSummary] = useState<TopicReasonCounts[] | null>(null);
+  const [loadingReasons, setLoadingReasons] = useState(false);
+  const [reasonsError, setReasonsError] = useState(false);
+  const fetchReasonSummary = async () => {
+    setLoadingReasons(true);
+    setReasonsError(false);
+    try {
+      const res = await fetch('/api/staging/review-reasons', { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to load review reasons');
+      const data = (await res.json()) as { topics: TopicReasonCounts[] };
+      setReasonSummary(data.topics);
+    } catch (err) {
+      console.error('Could not load review reasons:', err);
+      setReasonsError(true);
+    } finally {
+      setLoadingReasons(false);
     }
   };
 
@@ -859,6 +981,88 @@ export default function AdminStaging() {
             ))}
           </AnimatePresence>
         </div>
+
+        {/* Review reasons by topic (STE-326) */}
+        <Card className="bg-white/5 border-white/10" data-testid="card-review-reasons">
+          <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <BarChart3 className="w-5 h-5 text-primary" />
+                Why questions were rejected
+              </CardTitle>
+              <CardDescription>
+                Reasons you picked, counted per topic. Counts only: no questions, answers or notes.
+              </CardDescription>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={fetchReasonSummary}
+              disabled={loadingReasons}
+              className="border-white/10 shrink-0"
+              data-testid="button-load-review-reasons"
+            >
+              <RefreshCw className={`w-4 h-4 mr-2 ${loadingReasons ? 'animate-spin' : ''}`} />
+              {reasonSummary ? 'Refresh' : 'Show'}
+            </Button>
+          </CardHeader>
+          {(reasonSummary || reasonsError) && (
+            <CardContent className="space-y-3">
+              {reasonsError && (
+                <p className="text-sm text-red-300" data-testid="review-reasons-error">
+                  Could not load the reasons. Try again.
+                </p>
+              )}
+              {reasonSummary && reasonSummary.length === 0 && (
+                <p className="text-sm text-muted-foreground" data-testid="review-reasons-empty">
+                  No reasons recorded yet.
+                </p>
+              )}
+              {reasonSummary?.map((row) => {
+                const rejectedReasons = REVIEW_REASONS.filter((r) => row.rejectedByReason[r] > 0);
+                const fixedReasons = REVIEW_REASONS.filter((r) => row.fixedByReason[r] > 0);
+                return (
+                  <div
+                    key={row.topic}
+                    className="rounded-lg border border-white/10 p-3 text-sm"
+                    data-testid={`review-reasons-topic-${row.topic}`}
+                  >
+                    <p className="font-semibold">
+                      {row.topic}{' '}
+                      <span className="font-normal text-muted-foreground">
+                        · {row.rejected} rejected
+                        {row.rejectedWithoutReason > 0 &&
+                          ` (${row.rejectedWithoutReason} with no reason)`}
+                        {row.fixed > 0 && ` · ${row.fixed} fixed`}
+                      </span>
+                    </p>
+                    {rejectedReasons.length > 0 && (
+                      <ul className="mt-1 flex flex-wrap gap-1.5">
+                        {rejectedReasons.map((r) => (
+                          <li
+                            key={r}
+                            className="text-xs px-2 py-0.5 rounded-full border border-red-500/30 bg-red-500/10 text-red-200"
+                            data-testid={`review-reason-count-${row.topic}-${r}`}
+                          >
+                            {REVIEW_REASON_TEXT[r]}: {row.rejectedByReason[r]}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {fixedReasons.length > 0 && (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Fixed before promoting:{' '}
+                        {fixedReasons
+                          .map((r) => `${REVIEW_REASON_TEXT[r]} ${row.fixedByReason[r]}`)
+                          .join(' · ')}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </CardContent>
+          )}
+        </Card>
       </div>
     </AdminLayout>
   );
