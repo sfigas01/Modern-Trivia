@@ -44,6 +44,12 @@ export interface ArmSpec {
    * staging route passes a topic's DB questions (STE-305).
    */
   history?: boolean;
+  /**
+   * Questions per generator call. When smaller than the round's count, one batch is built from
+   * several calls in a row, and each call gets the batch's earlier questions as history (with
+   * `history`). Lets a round compare one 15-question call with three calls of 5.
+   */
+  perCall?: number;
 }
 
 /** Round 1 files predate per-run arm specs; they always had these two arms. */
@@ -116,6 +122,8 @@ export interface ArmRunStats {
   themeId: string;
   /** Simulated game number (absent means 1). */
   game?: number;
+  /** Call number within the batch, for arms with `perCall` (absent means a single call). */
+  chunk?: number;
   requested: number;
   delivered: number;
   /** Questions generated but removed by the QA gate or schema validation (arm B only; arm A hides it). */
@@ -141,6 +149,8 @@ export interface CandidatesFile {
   questionsPerThemePerArm: number;
   /** Simulated games per theme and arm; only game 1 goes on the owner's sheet. Absent means 1. */
   gamesPerTheme?: number;
+  /** Owner rates a seeded sample of this many questions per arm and theme. Absent means all. */
+  ratedPerThemePerArm?: number;
   /** Theme briefs used by the themed arm, keyed by theme id. */
   themeBriefs?: Record<string, ThemeBrief>;
   /** Absent in round 1 files (see ROUND_1_ARMS). */
@@ -281,55 +291,67 @@ export async function runGeneration(
       const arm = spec.id;
       if (options.only && !options.only(arm, theme.id)) continue;
       for (let game = 1; game <= games; game++) {
-        const history = candidates
-          .filter((c) => c.group === arm && c.themeId === theme.id)
-          .map((c) => c.question);
-        const before = tracker.snapshot();
-        const startedAt = deps.now();
-        let output: ArmOutput | null = null;
-        let error: string | null = null;
-        try {
-          output = await deps.generate(spec, theme, count, history);
-        } catch (caught) {
-          if (caught instanceof SpendLimitError) throw caught;
-          error = caught instanceof Error ? caught.message : String(caught);
-        }
-        const after = tracker.snapshot();
-        const delivered = output?.questions.length ?? 0;
-        stats.push({
-          arm,
-          themeId: theme.id,
-          ...(games > 1 ? { game } : {}),
-          requested: count,
-          delivered,
-          droppedByGate: output?.droppedByGate ?? null,
-          error,
-          latencyMs: deps.now() - startedAt,
-          costUsd: after.usd - before.usd,
-          inputTokens: after.inputTokens - before.inputTokens,
-          outputTokens: after.outputTokens - before.outputTokens,
-        });
-        if (output?.grounding) grounding[theme.id] = output.grounding;
-        output?.questions.forEach((item, index) => {
-          candidates.push({
-            // Game 1 keeps the round 1/2 id format so older runs and tests read the same.
-            id:
-              game === 1
-                ? `${arm}-${theme.id}-${index + 1}`
-                : `${arm}-${theme.id}-g${game}-${index + 1}`,
-            group: arm,
+        const perCall = Math.max(1, Math.floor(spec.perCall ?? count));
+        const chunks = Math.ceil(count / perCall);
+        for (let chunk = 1; chunk <= chunks; chunk++) {
+          const chunkCount = Math.min(perCall, count - (chunk - 1) * perCall);
+          // Earlier games and earlier calls of this batch, for arms that pass history.
+          const history = candidates
+            .filter((c) => c.group === arm && c.themeId === theme.id)
+            .map((c) => c.question);
+          const indexOffset = candidates.filter(
+            (c) => c.group === arm && c.themeId === theme.id && (c.game ?? 1) === game
+          ).length;
+          const before = tracker.snapshot();
+          const startedAt = deps.now();
+          let output: ArmOutput | null = null;
+          let error: string | null = null;
+          try {
+            output = await deps.generate(spec, theme, chunkCount, history);
+          } catch (caught) {
+            if (caught instanceof SpendLimitError) throw caught;
+            error = caught instanceof Error ? caught.message : String(caught);
+          }
+          const after = tracker.snapshot();
+          const delivered = output?.questions.length ?? 0;
+          stats.push({
+            arm,
             themeId: theme.id,
-            theme: theme.theme,
-            question: item.question,
-            guardian: item.guardian,
             ...(games > 1 ? { game } : {}),
+            ...(chunks > 1 ? { chunk } : {}),
+            requested: chunkCount,
+            delivered,
+            droppedByGate: output?.droppedByGate ?? null,
+            error,
+            latencyMs: deps.now() - startedAt,
+            costUsd: after.usd - before.usd,
+            inputTokens: after.inputTokens - before.inputTokens,
+            outputTokens: after.outputTokens - before.outputTokens,
           });
-        });
-        deps.log?.(
-          `${spec.label} | ${theme.theme}${games > 1 ? ` | game ${game}` : ''}: ${delivered}/${count}` +
-            (error ? ` (error: ${error})` : '') +
-            ` | $${(after.usd - before.usd).toFixed(4)}`
-        );
+          if (output?.grounding) grounding[theme.id] = output.grounding;
+          output?.questions.forEach((item, i) => {
+            const index = indexOffset + i;
+            candidates.push({
+              // Game 1 keeps the round 1/2 id format so older runs and tests read the same.
+              id:
+                game === 1
+                  ? `${arm}-${theme.id}-${index + 1}`
+                  : `${arm}-${theme.id}-g${game}-${index + 1}`,
+              group: arm,
+              themeId: theme.id,
+              theme: theme.theme,
+              question: item.question,
+              guardian: item.guardian,
+              ...(games > 1 ? { game } : {}),
+            });
+          });
+          deps.log?.(
+            `${spec.label} | ${theme.theme}${games > 1 ? ` | game ${game}` : ''}` +
+              `${chunks > 1 ? ` | call ${chunk}/${chunks}` : ''}: ${delivered}/${chunkCount}` +
+              (error ? ` (error: ${error})` : '') +
+              ` | $${(after.usd - before.usd).toFixed(4)}`
+          );
+        }
       }
     }
   }
@@ -352,12 +374,19 @@ export function mergeRetriedGeneration(
   const retriedKeys = new Set(retried.stats.map((s) => `${s.arm}:${s.themeId}`));
   const isRetried = (arm: string, themeId: string | null) =>
     themeId !== null && retriedKeys.has(`${arm}:${themeId}`);
+  // Fold the failed attempt's whole spend (every game and call of the pair) into the first
+  // retried stat for that pair, so cost per arm includes it exactly once.
+  const folded = new Set<string>();
   const stats = [
     ...previous.stats.filter((s) => !isRetried(s.arm, s.themeId)),
     ...retried.stats.map((s) => {
-      const old = previous.stats.find((p) => p.arm === s.arm && p.themeId === s.themeId);
-      // Fold the failed attempt's spend into the retry so cost per arm includes it.
-      return old ? { ...s, costUsd: s.costUsd + old.costUsd } : s;
+      const pair = `${s.arm}:${s.themeId}`;
+      if (folded.has(pair)) return s;
+      folded.add(pair);
+      const oldCost = previous.stats
+        .filter((p) => p.arm === s.arm && p.themeId === s.themeId)
+        .reduce((sum, p) => sum + p.costUsd, 0);
+      return { ...s, costUsd: s.costUsd + oldCost };
     }),
   ];
   return {
@@ -812,6 +841,36 @@ export function shuffle<T>(items: T[], seed: number): T[] {
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
+}
+
+/**
+ * Picks the questions the owner rates: for each arm and theme, a seeded random sample of `perPair`
+ * game-1 questions, so a large batch is rated from every position, not only its first questions.
+ * Anchors and later games pass through unchanged (the caller filters later games).
+ * Without `perPair`, every candidate is kept.
+ */
+export function sampleRated(
+  candidates: Candidate[],
+  perPair: number | undefined,
+  seed: number
+): Candidate[] {
+  if (!perPair) return candidates;
+  const keep = new Set<string>();
+  const pairs = new Map<string, Candidate[]>();
+  for (const c of candidates) {
+    if (c.themeId === null || (c.game ?? 1) !== 1) {
+      keep.add(c.id);
+      continue;
+    }
+    const key = `${c.group}|${c.themeId}`;
+    pairs.set(key, [...(pairs.get(key) ?? []), c]);
+  }
+  pairs.forEach((items, key) => {
+    for (const c of shuffle(items, (seed ^ seedFromString(key)) >>> 0).slice(0, perPair)) {
+      keep.add(c.id);
+    }
+  });
+  return candidates.filter((c) => keep.has(c.id));
 }
 
 /**
@@ -1362,13 +1421,18 @@ export function computeReport(input: {
 
   const arms: ArmOperations[] = armSpecs.map(({ id: arm }) => {
     const stats = candidatesFile.stats.filter((s) => s.arm === arm && (s.game ?? 1) === 1);
-    const kept = groups.find((g) => g.group === arm)!.keep;
+    const group = groups.find((g) => g.group === arm)!;
+    const kept = group.keep;
     const costUsd = stats.reduce((sum, s) => sum + s.costUsd, 0);
+    const delivered = stats.reduce((sum, s) => sum + s.delivered, 0);
+    // When the owner rated a sample, scale the keep rate up to the whole batch before dividing.
+    const keptInBatch =
+      group.rated > 0 && group.rated < delivered ? (kept / group.rated) * delivered : kept;
     const gateCounts = stats.map((s) => s.droppedByGate);
     return {
       arm,
       requested: stats.reduce((sum, s) => sum + s.requested, 0),
-      delivered: stats.reduce((sum, s) => sum + s.delivered, 0),
+      delivered,
       errors: stats.filter((s) => s.error).length,
       droppedByGate: gateCounts.every((c) => c === null)
         ? null
@@ -1376,7 +1440,7 @@ export function computeReport(input: {
       costUsd,
       latencyMs: stats.reduce((sum, s) => sum + s.latencyMs, 0),
       kept,
-      costPerKeptUsd: kept > 0 ? costUsd / kept : null,
+      costPerKeptUsd: keptInBatch > 0 ? costUsd / keptInBatch : null,
     };
   });
 
