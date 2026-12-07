@@ -40,6 +40,7 @@ import {
   collectFlags,
   findDuplicateCandidates,
   parseLibraryDuplicateVerdict,
+  questionAndAnswerText,
   renderSummary,
   type JudgedPair,
   type LibraryCheckResults,
@@ -292,10 +293,7 @@ async function runDuplicates(
     openai,
     questions.map((q) => q.question)
   );
-  const qaVectors = await embed(
-    openai,
-    questions.map((q) => `${q.question} Answer: ${q.answer}`)
-  );
+  const qaVectors = await embed(openai, questions.map(questionAndAnswerText));
   const candidates = findDuplicateCandidates(questions, {
     question: new Map(questions.map((q, i) => [q.id, questionVectors[i]])),
     questionAndAnswer: new Map(questions.map((q, i) => [q.id, qaVectors[i]])),

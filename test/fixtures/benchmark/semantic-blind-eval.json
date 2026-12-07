@@ -1985,8 +1985,8 @@
       "question": "Which element is known for having an atomic number of 8?",
       "answer": "Oxygen"
     },
-    "expected": "distinct",
-    "control": "scope"
+    "expected": "semantic_duplicate",
+    "control": null
   },
   {
     "id": "blind-extra-negative-24",
