@@ -153,6 +153,11 @@ describe('POST /api/staging/generate — correctness gate (STE-308)', () => {
       staged.map((q) => (q.aiAnalysis as { evidence: QuestionEvidence }).evidence.decision)
     ).toEqual(['pass', 'hold']);
     expect(staged[0].aiAnalysis.factCheck.verdict).toBe('pass');
+    // STE-326: the typed topic is kept with each question for per-topic review reasons.
+    expect(staged.map((q) => (q.aiAnalysis as { topic?: string }).topic)).toEqual([
+      'Zorbleton',
+      'Zorbleton',
+    ]);
 
     expect(response.body).toMatchObject({
       count: 2,
