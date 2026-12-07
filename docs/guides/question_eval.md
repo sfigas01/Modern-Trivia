@@ -199,6 +199,21 @@ The owner rates a seeded random sample of 4 questions per arm and theme (48 item
 3. **Repeats.** A split arm may have at most 1 repeated fact per 15-question batch, by hand-read.
 4. **Correctness (reported, not a gate).** Pass, hold and fail counts from `verify` per arm on the rated sample.
 
+### Round 5 outcome (2026-11-29)
+
+| Arm               | Owner keep  | Owner knew the answer | Repeats within a batch (hand-read) |
+| ----------------- | ----------- | --------------------- | ---------------------------------- |
+| A: one call of 15 | 12/16 (75%) | 5/16                  | 0                                  |
+| C: calls of 5     | 9/16 (56%)  | 4/16                  | 2 (at most 1 per batch)            |
+| P: calls of 2     | 13/16 (81%) | 4/16                  | 2 (both in one batch)              |
+
+1. **Batch size:** no arm beat A by 15 points. **Batch size is not the cause; staging keeps one call.**
+2. **No effect, so look elsewhere:** the owner knew the answer to only about 30% of questions in every arm, and the notes say "too academic", "too date specific", "needs to be more specific". These match the planner's forced angles (when, record, connection). Next: replace the angle planner with a theme breakdown (CONTENT_STRATEGY.md section 4).
+3. **Repeats:** C passes and P fails (2 in the Dinosaurs batch).
+4. **Correctness:** `verify` not run; with batch size settled it would only measure hold rates. The owner caught one outdated record (the Olympic men's marathon).
+
+**Harness gap found:** all three arms covered the same themes on one sheet, so the owner saw some facts once per arm and read them as duplicates. Future sheets that compare arms on the same themes must say so on the page, or use different themes per arm.
+
 ## Code
 
 | File                                                 | Purpose                                                                                                  |
