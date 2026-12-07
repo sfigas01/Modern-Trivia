@@ -1,18 +1,118 @@
-# Semantic duplicate and conflicting-answer detection (STE-26)
+# Semantic duplicate and conflicting-answer detection (STE-26, STE-322)
 
-The generation gate and library sweep compare question-only embeddings, then ask
-the shared trivia model configuration (currently GPT-5.4 mini with reasoning disabled)
-to distinguish equivalent facts, incompatible
-answers, distinct facts, and uncertain pairs. Factual scope includes entity,
-attribute, time period, location and qualifiers. Similarity alone does not prove
-contradiction. Equivalent spellings/aliases must not become answer conflicts.
+The generation gate and the admin quality sweep share one detector
+(`server/lib/duplicate-detector.ts`). It finds candidate pairs cheaply, then asks
+the shared trivia model configuration (currently GPT-5.4 mini with reasoning
+disabled) to call each pair equivalent, conflict, distinct or uncertain.
+Similarity alone does not prove contradiction. Equivalent spellings and aliases
+must not become answer conflicts.
 
-Exact questions with identical normalized answers use the cheap exact path.
-Every other retrieved pair, including fuzzy text matches, is adjudicated. The
-retrieval threshold is 0.55, with 0.80 string similarity and the existing
-answer-similarity fallback. Live controlled-fixture results are recorded below;
-these settings are not yet validated on a separately held-out real-library set. Embeddings use text-embedding-3-small with
-1536 dimensions; see the [official embedding guide](https://developers.openai.com/api/docs/guides/embeddings).
+## What counts as a duplicate (STE-322)
+
+The detector uses the owner's definition from `CONTENT_STRATEGY.md` section 5:
+two questions are duplicates when knowing one answer gives away the other, **in
+either direction**. That includes rewordings and **reversed pairs**, where one
+question names the other's answer and asks for what the other used as its clue.
+"Who holds the record for the most Olympic gold medals?" duplicates "Michael
+Phelps holds what Olympic record?"
+
+- A reversed pair whose answers match each other's clues is a duplicate. One
+  whose answers cannot both be true (the second question names a different
+  record holder) is a conflict.
+- **Different facts about the same person or thing stay distinct**: "Who wrote
+  Hamlet?" and "In what year was William Shakespeare born?" A question that
+  merely names another question's answer, without testing the same fact, is not
+  a duplicate. The library review guide leaves those to the owner.
+- Time periods, editions and qualifiers still separate facts (the 2010 host vs
+  the 2014 host).
+
+Before STE-322 the judge treated "an identity and a property of that identity"
+as different requests, so reversed pairs passed as distinct. The library sweep
+(STE-318) already used the owner's definition with its own judge; the gate now
+matches it and shares its text helpers (`answerAppearsIn`,
+`questionAndAnswerText` in `server/lib/library-check.ts`).
+
+## Finding candidate pairs
+
+A pair goes to the judge when any of these holds:
+
+- the questions are identical, or at least 0.80 similar as strings;
+- the answers are at least 0.70 similar as strings;
+- the question-only embeddings are at least 0.55 cosine-similar;
+- **(STE-322)** the question-plus-answer embeddings ("question Answer: answer")
+  are at least 0.55 cosine-similar, which puts a reversed pair close together;
+- **(STE-322)** one question's wording contains the other's answer as a whole
+  phrase. Answers shorter than four characters are ignored as too generic.
+
+Exact questions with identical normalized answers skip the judge. Every other
+candidate, including fuzzy text matches, is adjudicated. Embeddings use
+text-embedding-3-small with 1536 dimensions; see the
+[official embedding guide](https://developers.openai.com/api/docs/guides/embeddings).
+
+Question-plus-answer vectors are computed fresh on every run and never stored:
+the cache holds one question-only vector per question, and adding a second kind
+would need a migration. On the current library this costs about 2 seconds and a
+fraction of a cent per run.
+
+**Library measurement (2026-12-07, 358 approved and pending questions, embeddings
+only).** Over the whole library the old rules find 174 candidate pairs. The
+question-plus-answer vectors add 42 and the answer-in-question rule adds 94. A
+generated batch is compared with the whole library: for a 20-question batch,
+sampled from the library, the judge sees about 34 pairs on average (19 before),
+95th percentile 56 and worst case 97. That is well under the 500-pair cap, so the
+wider search should not make generation fail as incomplete.
+
+## Validation record — 2026-12-07 (STE-322)
+
+All five pair sets were run live on main's gate ("before") and then on this
+change ("after"), one run at a time, against the same labels. The labels use the
+owner's definition, so `blind-extra-negative-23` (a reversed pair) counts as a
+duplicate in both runs. Duplicate and conflict results are TP/FP/FN.
+
+| Set (pairs)                    | Before: duplicates | Before: conflicts | After: duplicates | After: conflicts | Accuracy before → after |
+| ------------------------------ | ------------------ | ----------------- | ----------------- | ---------------- | ----------------------- |
+| `semantic-reversed-eval` (41)  | 1/0/14             | 0/0/10            | 14/0/1            | 6/0/4            | 41.5% → 87.8%           |
+| `semantic-reviewed-eval` (140) | 50/0/0             | 40/2/0            | 50/0/0            | 40/0/0           | 98.6% → 100%            |
+| `semantic-pairs` (130)         | 50/0/0             | 40/1/0            | 50/0/0            | 40/1/0           | 99.2% → 99.2%           |
+| `semantic-holdout` (130)       | 50/0/0             | 40/6/0            | 50/0/0            | 39/0/1           | 95.4% → 99.2%           |
+| `semantic-blind-eval` (170)    | 73/4/5             | 38/1/2            | 76/3/2            | 40/1/0           | 92.9% → 96.5%           |
+
+What this shows:
+
+- **Reversed duplicates are now caught**: 14 of 15, up from 1. The miss is a
+  reversed album pair (the band versus the album title, asked through its last
+  track).
+- **Different facts about the same thing stay distinct**: all 16 same-subject
+  controls in the reversed set pass, and no existing duplicate was lost in the
+  other sets. No new false duplicates appeared.
+- **Reversed conflicts are only partly caught**: 6 of 10. The judge calls
+  "Usain Bolt holds what Olympic record?" distinct from "Who holds the record for
+  the most Olympic gold medals?" rather than a conflict. The same happens when a
+  known work is credited to the wrong artist or composer. Such a question still
+  passes the gate, but its claim is false, so the correctness gate (STE-308)
+  should hold or fail it. A prompt fix was not attempted, so this set stays an
+  untouched measurement.
+- Main's gate gave 10 false conflicts on temporal or scope controls in this run
+  (6 in the holdout set); the new prompt gave 2. That gap is not claimed as an
+  improvement until a repeat run confirms it: the model's answers vary run to run.
+- Gate results: the reviewed and holdout sets pass the acceptance gates after the
+  change. The other sets fail them both before and after. `semantic-pairs` fails
+  on one false control conflict (a different control each run). The blind set's
+  remaining misses are mostly the label problems recorded earlier in this guide.
+  The reversed set fails only on conflict recall.
+
+Cost: about 724,000 input and 78,000 output tokens for both passes together,
+under US$2.08 even at deliberately high ceiling prices. Runtime for the after
+pass was about 13 minutes for 611 pairs. Reports (IDs and labels only) are in
+the ignored `reports/ste322/` folder.
+
+Labels were written by the implementation agent, not independently reviewed. The
+reversed set is new and untouched by tuning, but it is small (41 pairs). Rerun
+it after any prompt or model change:
+
+```sh
+npm run benchmark -- --semantic-pairs --live --input test/fixtures/benchmark/semantic-reversed-eval.json --json reports/semantic-reversed-benchmark.json
+```
 
 ## Storage and deployment
 
