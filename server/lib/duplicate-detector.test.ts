@@ -161,6 +161,75 @@ describe('semantic duplicate detection', () => {
     expect(report.failedPairs).toBe(28);
     expect(report.status).toBe('incomplete');
   });
+  describe('reversed pairs (STE-322)', () => {
+    const phelps = [
+      q('a', 'Who holds the record for the most Olympic gold medals?', 'Michael Phelps'),
+      q('b', 'Michael Phelps holds what Olympic record?', 'Most Olympic gold medals'),
+    ];
+    // Orthogonal vectors: nothing is similar unless a test says so.
+    const orthogonal = async (qs: Question[]) =>
+      new Map(qs.map((x, i) => [x.id, qs.map((_, j) => (i === j ? 1 : 0))]));
+
+    it('gives the judge the owner definition, including reversed pairs and distinct facts', async () => {
+      await detectDuplicates(phelps);
+      const system = mocks.chat.mock.calls[0][0].messages[0].content as string;
+      expect(system).toContain('in either direction');
+      expect(system).toContain('REVERSED pairs');
+      expect(system).toContain('Michael Phelps holds what Olympic record?');
+      expect(system).toContain(
+        'Different facts about the same person, place or thing are distinct'
+      );
+      expect(system).not.toContain('Compare the OUTERMOST requested output');
+    });
+    it('sends a question that names the other question answer to the judge', async () => {
+      mocks.embed.mockImplementation(orthogonal);
+      const r = await detectDuplicates(phelps);
+      expect(mocks.chat).toHaveBeenCalledTimes(1);
+      expect(r.duplicatesFound).toHaveLength(1);
+      expect(r.duplicatesFound[0].matchType).toBe('conceptual');
+    });
+    it('finds a reversed pair through question-plus-answer vectors', async () => {
+      const reversed = [
+        q('a', 'What is the chemical symbol for gold?', 'Au'),
+        q('b', 'Which element has the chemical symbol Au?', 'Gold'),
+      ];
+      mocks.embed
+        .mockImplementationOnce(orthogonal)
+        .mockImplementationOnce(async (qs: Question[]) => new Map(qs.map((x) => [x.id, [1, 0]])));
+      const r = await detectDuplicates(reversed);
+      expect(mocks.chat).toHaveBeenCalledTimes(1);
+      expect(r.duplicatesFound[0].matchType).toBe('semantic_duplicate');
+      expect(r.duplicatesFound[0].similarityScore).toBe(1);
+    });
+    it('embeds question plus answer without the cache, so nothing is stored', async () => {
+      await detectDuplicates(phelps, { persistIds: new Set(['a']) });
+      const [texts, options] = mocks.embed.mock.calls[1];
+      expect(texts.map((x: Question) => x.question)).toEqual([
+        'Who holds the record for the most Olympic gold medals? Answer: Michael Phelps',
+        'Michael Phelps holds what Olympic record? Answer: Most Olympic gold medals',
+      ]);
+      expect(options.cache).toBeNull();
+      expect(options.persistIds).toBeUndefined();
+    });
+    it('keeps different facts about the same person distinct when the judge says so', async () => {
+      mocks.embed.mockImplementation(orthogonal);
+      mocks.chat.mockResolvedValue(verdict('distinct'));
+      const r = await detectDuplicates([
+        phelps[0],
+        q('c', 'In which US city was Michael Phelps born?', 'Baltimore'),
+      ]);
+      expect(mocks.chat).toHaveBeenCalledTimes(1);
+      expect(r.duplicatesFound).toEqual([]);
+    });
+    it('ignores short answers that are too generic to match inside another question', async () => {
+      mocks.embed.mockImplementation(orthogonal);
+      await detectDuplicates([
+        q('a', 'How many legs does a spider have?', '8'),
+        q('b', 'Which element has atomic number 8?', 'Oxygen'),
+      ]);
+      expect(mocks.chat).not.toHaveBeenCalled();
+    });
+  });
   it('does no paid work when no pairs are in scope', async () => {
     expect((await detectDuplicates(pair, { scopeIds: new Set() })).totalPairsChecked).toBe(0);
     expect(mocks.embed).not.toHaveBeenCalled();

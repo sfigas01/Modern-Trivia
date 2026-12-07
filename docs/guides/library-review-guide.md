@@ -16,7 +16,7 @@ A question passes only if all three hold. Fun, difficulty and audience fit are a
 
 - **Correctness** needs a source. Use the Wikipedia evidence check ([question_evidence.md](question_evidence.md)). For anything about dates, records, "firsts" or "current" facts, confirm on the web with a second source when Wikipedia holds it.
 - **Only one answer needs its own test.** The Wikipedia check only reports other answers when the article happens to mention them. In the first sweep it confirmed "Which Canadian actor stars in Letterkenny?" because the intended actor is correct, and never noticed the rest of the cast. Ask a model directly, for every question: "could a knowledgeable player give a different answer that is also fully correct?" Then review what it flags: in the first run, 16 of 26 flags were real.
-- **Duplicates** need the owner's definition (knowing one answer gives away the other, in either direction). The generation gate's duplicate judge treats reversed pairs as different (STE-322 tracks changing it), so the library sweep uses its own judge.
+- **Duplicates** need the owner's definition (knowing one answer gives away the other, in either direction). Since STE-322 the generation gate uses this definition too, so new questions that reverse a library question are withheld at generation. The library sweep keeps its own judge for whole-library runs.
 
 ## Recommending an action
 

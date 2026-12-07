@@ -110,6 +110,23 @@ function containsPhrase(haystack: string, phrase: string): boolean {
   return ` ${haystack} `.includes(` ${phrase} `);
 }
 
+/**
+ * True when any of the answers appears as a whole phrase in the question's wording, which is how a
+ * reversed pair usually shows up ("Michael Phelps holds what Olympic record?"). Shared with the
+ * generation gate (STE-322). Answers shorter than four characters are ignored as too generic.
+ */
+export function answerAppearsIn(questionText: string, answers: string[]): boolean {
+  const text = normalizeText(questionText);
+  return answers
+    .map(normalizeText)
+    .some((form) => form.length >= MIN_EMBEDDED_ANSWER_CHARS && containsPhrase(text, form));
+}
+
+/** Text embedded for the question-plus-answer vector, so a reversed pair lands close together. */
+export function questionAndAnswerText(q: Pick<LibraryQuestion, 'question' | 'answer'>): string {
+  return `${q.question} Answer: ${q.answer}`;
+}
+
 export function cosine(a: number[], b: number[]): number {
   let dot = 0;
   let na = 0;

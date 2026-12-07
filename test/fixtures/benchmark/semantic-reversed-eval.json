@@ -1,0 +1,535 @@
+[
+  {
+    "id": "reversed-phelps-semantic_duplicate",
+    "a": {
+      "question": "Who holds the record for the most Olympic gold medals?",
+      "answer": "Michael Phelps"
+    },
+    "b": {
+      "question": "Michael Phelps holds what Olympic record?",
+      "answer": "Most Olympic gold medals"
+    },
+    "expected": "semantic_duplicate",
+    "control": null
+  },
+  {
+    "id": "reversed-joni-mitchell-semantic_duplicate",
+    "a": {
+      "question": "Which singer-songwriter released the 1971 album Blue?",
+      "answer": "Joni Mitchell"
+    },
+    "b": {
+      "question": "What is the title of Joni Mitchell's 1971 album that includes the song 'River'?",
+      "answer": "Blue"
+    },
+    "expected": "semantic_duplicate",
+    "control": null
+  },
+  {
+    "id": "reversed-canberra-semantic_duplicate",
+    "a": {
+      "question": "What is the capital of Australia?",
+      "answer": "Canberra"
+    },
+    "b": {
+      "question": "Canberra is the capital of which country?",
+      "answer": "Australia"
+    },
+    "expected": "semantic_duplicate",
+    "control": null
+  },
+  {
+    "id": "reversed-oxygen-semantic_duplicate",
+    "a": {
+      "question": "Which element has the atomic number 8?",
+      "answer": "Oxygen"
+    },
+    "b": {
+      "question": "What is the atomic number of oxygen?",
+      "answer": "8"
+    },
+    "expected": "semantic_duplicate",
+    "control": null
+  },
+  {
+    "id": "reversed-anne-semantic_duplicate",
+    "a": {
+      "question": "Who wrote the novel 'Anne of Green Gables'?",
+      "answer": "L. M. Montgomery"
+    },
+    "b": {
+      "question": "Which 1908 novel about a red-haired orphan on Prince Edward Island did L. M. Montgomery write?",
+      "answer": "Anne of Green Gables"
+    },
+    "expected": "semantic_duplicate",
+    "control": null
+  },
+  {
+    "id": "reversed-mars-semantic_duplicate",
+    "a": {
+      "question": "Which planet is known as the Red Planet?",
+      "answer": "Mars"
+    },
+    "b": {
+      "question": "Mars is commonly known by what nickname?",
+      "answer": "The Red Planet"
+    },
+    "expected": "semantic_duplicate",
+    "control": null
+  },
+  {
+    "id": "reversed-starry-night-semantic_duplicate",
+    "a": {
+      "question": "Who painted 'The Starry Night'?",
+      "answer": "Vincent van Gogh"
+    },
+    "b": {
+      "question": "Which 1889 painting by Vincent van Gogh shows a swirling night sky over a village?",
+      "answer": "The Starry Night"
+    },
+    "expected": "semantic_duplicate",
+    "control": null
+  },
+  {
+    "id": "reversed-yen-semantic_duplicate",
+    "a": {
+      "question": "What currency is used in Japan?",
+      "answer": "Yen"
+    },
+    "b": {
+      "question": "The yen is the official currency of which country?",
+      "answer": "Japan"
+    },
+    "expected": "semantic_duplicate",
+    "control": null
+  },
+  {
+    "id": "reversed-armstrong-semantic_duplicate",
+    "a": {
+      "question": "In 1969, who became the first person to walk on the Moon?",
+      "answer": "Neil Armstrong"
+    },
+    "b": {
+      "question": "In 1969, Neil Armstrong became the first person to do what?",
+      "answer": "Walk on the Moon"
+    },
+    "expected": "semantic_duplicate",
+    "control": null
+  },
+  {
+    "id": "reversed-sgt-pepper-semantic_duplicate",
+    "a": {
+      "question": "Which band released the 1967 album 'Sgt. Pepper's Lonely Hearts Club Band'?",
+      "answer": "The Beatles"
+    },
+    "b": {
+      "question": "What 1967 Beatles album ends with 'A Day in the Life'?",
+      "answer": "Sgt. Pepper's Lonely Hearts Club Band"
+    },
+    "expected": "semantic_duplicate",
+    "control": null
+  },
+  {
+    "id": "reversed-vancouver-semantic_duplicate",
+    "a": {
+      "question": "Which country hosted the 2010 Winter Olympics?",
+      "answer": "Canada"
+    },
+    "b": {
+      "question": "Canada hosted which Olympic Games in 2010?",
+      "answer": "The Winter Olympics"
+    },
+    "expected": "semantic_duplicate",
+    "control": null
+  },
+  {
+    "id": "reversed-penicillin-semantic_duplicate",
+    "a": {
+      "question": "Who discovered penicillin in 1928?",
+      "answer": "Alexander Fleming"
+    },
+    "b": {
+      "question": "In 1928, Alexander Fleming discovered which antibiotic?",
+      "answer": "Penicillin"
+    },
+    "expected": "semantic_duplicate",
+    "control": null
+  },
+  {
+    "id": "reversed-cn-tower-semantic_duplicate",
+    "a": {
+      "question": "Which Canadian city is home to the CN Tower?",
+      "answer": "Toronto"
+    },
+    "b": {
+      "question": "Toronto's skyline is dominated by which tower, completed in 1976?",
+      "answer": "CN Tower"
+    },
+    "expected": "semantic_duplicate",
+    "control": null
+  },
+  {
+    "id": "reversed-vivaldi-semantic_duplicate",
+    "a": {
+      "question": "Who composed 'The Four Seasons'?",
+      "answer": "Antonio Vivaldi"
+    },
+    "b": {
+      "question": "Antonio Vivaldi is best known for which set of four violin concertos?",
+      "answer": "The Four Seasons"
+    },
+    "expected": "semantic_duplicate",
+    "control": null
+  },
+  {
+    "id": "reversed-gold-symbol-semantic_duplicate",
+    "a": {
+      "question": "What is the chemical symbol for gold?",
+      "answer": "Au"
+    },
+    "b": {
+      "question": "Which element has the chemical symbol Au?",
+      "answer": "Gold"
+    },
+    "expected": "semantic_duplicate",
+    "control": null
+  },
+  {
+    "id": "reversed-phelps-answer_conflict",
+    "a": {
+      "question": "Who holds the record for the most Olympic gold medals?",
+      "answer": "Michael Phelps"
+    },
+    "b": {
+      "question": "Usain Bolt holds what Olympic record?",
+      "answer": "Most Olympic gold medals"
+    },
+    "expected": "answer_conflict",
+    "control": null
+  },
+  {
+    "id": "reversed-joni-mitchell-answer_conflict",
+    "a": {
+      "question": "Which singer-songwriter released the 1971 album Blue?",
+      "answer": "Joni Mitchell"
+    },
+    "b": {
+      "question": "What is the title of Carole King's 1971 album that includes the song 'River'?",
+      "answer": "Blue"
+    },
+    "expected": "answer_conflict",
+    "control": null
+  },
+  {
+    "id": "reversed-canberra-answer_conflict",
+    "a": {
+      "question": "What is the capital of Australia?",
+      "answer": "Canberra"
+    },
+    "b": {
+      "question": "Sydney is the capital of which country?",
+      "answer": "Australia"
+    },
+    "expected": "answer_conflict",
+    "control": null
+  },
+  {
+    "id": "reversed-oxygen-answer_conflict",
+    "a": {
+      "question": "Which element has the atomic number 8?",
+      "answer": "Oxygen"
+    },
+    "b": {
+      "question": "What is the atomic number of oxygen?",
+      "answer": "6"
+    },
+    "expected": "answer_conflict",
+    "control": null
+  },
+  {
+    "id": "reversed-starry-night-answer_conflict",
+    "a": {
+      "question": "Who painted 'The Starry Night'?",
+      "answer": "Vincent van Gogh"
+    },
+    "b": {
+      "question": "Which 1889 painting by Claude Monet shows a swirling night sky over a village?",
+      "answer": "The Starry Night"
+    },
+    "expected": "answer_conflict",
+    "control": null
+  },
+  {
+    "id": "reversed-yen-answer_conflict",
+    "a": {
+      "question": "The yen is the official currency of which country?",
+      "answer": "Japan"
+    },
+    "b": {
+      "question": "What currency is used in Japan?",
+      "answer": "Won"
+    },
+    "expected": "answer_conflict",
+    "control": null
+  },
+  {
+    "id": "reversed-vancouver-answer_conflict",
+    "a": {
+      "question": "Which country hosted the 2010 Winter Olympics?",
+      "answer": "Canada"
+    },
+    "b": {
+      "question": "Norway hosted which Olympic Games in 2010?",
+      "answer": "The Winter Olympics"
+    },
+    "expected": "answer_conflict",
+    "control": null
+  },
+  {
+    "id": "reversed-penicillin-answer_conflict",
+    "a": {
+      "question": "Who discovered penicillin in 1928?",
+      "answer": "Alexander Fleming"
+    },
+    "b": {
+      "question": "In 1928, Louis Pasteur discovered which antibiotic?",
+      "answer": "Penicillin"
+    },
+    "expected": "answer_conflict",
+    "control": null
+  },
+  {
+    "id": "reversed-vivaldi-answer_conflict",
+    "a": {
+      "question": "Who composed 'The Four Seasons'?",
+      "answer": "Antonio Vivaldi"
+    },
+    "b": {
+      "question": "Johann Sebastian Bach is best known for which set of four violin concertos?",
+      "answer": "The Four Seasons"
+    },
+    "expected": "answer_conflict",
+    "control": null
+  },
+  {
+    "id": "reversed-cn-tower-answer_conflict",
+    "a": {
+      "question": "Which Canadian city is home to the CN Tower?",
+      "answer": "Toronto"
+    },
+    "b": {
+      "question": "Montreal's skyline is dominated by which tower, completed in 1976?",
+      "answer": "CN Tower"
+    },
+    "expected": "answer_conflict",
+    "control": null
+  },
+  {
+    "id": "reversed-phelps-distinct",
+    "a": {
+      "question": "Who holds the record for the most Olympic gold medals?",
+      "answer": "Michael Phelps"
+    },
+    "b": {
+      "question": "In which US city was Michael Phelps born?",
+      "answer": "Baltimore"
+    },
+    "expected": "distinct",
+    "control": "scope"
+  },
+  {
+    "id": "reversed-joni-mitchell-distinct",
+    "a": {
+      "question": "Which singer-songwriter released the 1971 album Blue?",
+      "answer": "Joni Mitchell"
+    },
+    "b": {
+      "question": "In which Canadian province was Joni Mitchell born?",
+      "answer": "Alberta"
+    },
+    "expected": "distinct",
+    "control": "scope"
+  },
+  {
+    "id": "reversed-canberra-distinct",
+    "a": {
+      "question": "What is the capital of Australia?",
+      "answer": "Canberra"
+    },
+    "b": {
+      "question": "In what year did Canberra officially become the site of Australia's capital?",
+      "answer": "1913"
+    },
+    "expected": "distinct",
+    "control": "scope"
+  },
+  {
+    "id": "reversed-oxygen-distinct",
+    "a": {
+      "question": "Which element has the atomic number 8?",
+      "answer": "Oxygen"
+    },
+    "b": {
+      "question": "Which English scientist is usually credited with discovering oxygen in 1774?",
+      "answer": "Joseph Priestley"
+    },
+    "expected": "distinct",
+    "control": "scope"
+  },
+  {
+    "id": "reversed-anne-distinct",
+    "a": {
+      "question": "Who wrote the novel 'Anne of Green Gables'?",
+      "answer": "L. M. Montgomery"
+    },
+    "b": {
+      "question": "In which Canadian province was L. M. Montgomery born?",
+      "answer": "Prince Edward Island"
+    },
+    "expected": "distinct",
+    "control": "scope"
+  },
+  {
+    "id": "reversed-mars-distinct",
+    "a": {
+      "question": "Which planet is known as the Red Planet?",
+      "answer": "Mars"
+    },
+    "b": {
+      "question": "What is the name of the larger of Mars's two moons?",
+      "answer": "Phobos"
+    },
+    "expected": "distinct",
+    "control": "scope"
+  },
+  {
+    "id": "reversed-starry-night-distinct",
+    "a": {
+      "question": "Who painted 'The Starry Night'?",
+      "answer": "Vincent van Gogh"
+    },
+    "b": {
+      "question": "In which country was Vincent van Gogh born?",
+      "answer": "The Netherlands"
+    },
+    "expected": "distinct",
+    "control": "scope"
+  },
+  {
+    "id": "reversed-armstrong-distinct",
+    "a": {
+      "question": "In 1969, who became the first person to walk on the Moon?",
+      "answer": "Neil Armstrong"
+    },
+    "b": {
+      "question": "Neil Armstrong commanded which Gemini mission in 1966?",
+      "answer": "Gemini 8"
+    },
+    "expected": "distinct",
+    "control": "scope"
+  },
+  {
+    "id": "reversed-sgt-pepper-distinct",
+    "a": {
+      "question": "Which band released the 1967 album 'Sgt. Pepper's Lonely Hearts Club Band'?",
+      "answer": "The Beatles"
+    },
+    "b": {
+      "question": "The Beatles formed in which English city?",
+      "answer": "Liverpool"
+    },
+    "expected": "distinct",
+    "control": "scope"
+  },
+  {
+    "id": "reversed-vancouver-distinct",
+    "a": {
+      "question": "Which country hosted the 2010 Winter Olympics?",
+      "answer": "Canada"
+    },
+    "b": {
+      "question": "Which country hosted the 2014 Winter Olympics?",
+      "answer": "Russia"
+    },
+    "expected": "distinct",
+    "control": "temporal"
+  },
+  {
+    "id": "reversed-penicillin-distinct",
+    "a": {
+      "question": "Who discovered penicillin in 1928?",
+      "answer": "Alexander Fleming"
+    },
+    "b": {
+      "question": "In what year did Alexander Fleming share the Nobel Prize in Medicine?",
+      "answer": "1945"
+    },
+    "expected": "distinct",
+    "control": "scope"
+  },
+  {
+    "id": "reversed-cn-tower-distinct",
+    "a": {
+      "question": "Which Canadian city is home to the CN Tower?",
+      "answer": "Toronto"
+    },
+    "b": {
+      "question": "Which Toronto team won the 2019 NBA championship?",
+      "answer": "Toronto Raptors"
+    },
+    "expected": "distinct",
+    "control": "scope"
+  },
+  {
+    "id": "reversed-vivaldi-distinct",
+    "a": {
+      "question": "Who composed 'The Four Seasons'?",
+      "answer": "Antonio Vivaldi"
+    },
+    "b": {
+      "question": "In which Italian city was Antonio Vivaldi born?",
+      "answer": "Venice"
+    },
+    "expected": "distinct",
+    "control": "scope"
+  },
+  {
+    "id": "reversed-gold-symbol-distinct",
+    "a": {
+      "question": "What is the chemical symbol for gold?",
+      "answer": "Au"
+    },
+    "b": {
+      "question": "What is the atomic number of gold?",
+      "answer": "79"
+    },
+    "expected": "distinct",
+    "control": "scope"
+  },
+  {
+    "id": "reversed-hamlet-distinct",
+    "a": {
+      "question": "Who wrote the play 'Hamlet'?",
+      "answer": "William Shakespeare"
+    },
+    "b": {
+      "question": "In what year was William Shakespeare born?",
+      "answer": "1564"
+    },
+    "expected": "distinct",
+    "control": "scope"
+  },
+  {
+    "id": "reversed-starry-night-year-distinct",
+    "a": {
+      "question": "Which artist painted 'The Starry Night'?",
+      "answer": "Vincent van Gogh"
+    },
+    "b": {
+      "question": "In what year did Vincent van Gogh paint 'The Starry Night'?",
+      "answer": "1889"
+    },
+    "expected": "distinct",
+    "control": "scope"
+  }
+]
