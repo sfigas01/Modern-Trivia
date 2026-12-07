@@ -4,6 +4,14 @@ import { TRIVIA_AI_REQUEST_CONFIG } from './ai-model-config';
 import { auditQuestionQuality, type QuestionQualityFinding } from './question-quality-audit';
 import { batchFactCheck, type FactCheckVerdict } from './verifier';
 import { VALID_CATEGORIES, CATEGORY_SET, LEGACY_CATEGORY_MAP } from '@shared/constants/categories';
+import {
+  CONTENT_STRATEGY_VERSION,
+  PILLAR_JOBS,
+  buildStrategyBlock,
+  buildThemeBreakdownPrompt,
+  isStrategyPillar,
+  type StrategyScope,
+} from './content-strategy-prompt';
 
 let _openai: OpenAI | null = null;
 function getOpenAI(): OpenAI {
@@ -16,10 +24,17 @@ function getOpenAI(): OpenAI {
   return _openai;
 }
 
+/** Which instructions wrote a question: Guardian's original prompt, or content strategy v2.2. */
+export type GuardianPromptVersion = 'guardian-v1' | typeof CONTENT_STRATEGY_VERSION;
+
 export interface QuestionAiAnalysis {
   qaFindings: QuestionQualityFinding[];
   factCheck: FactCheckVerdict;
   repaired?: boolean;
+  /** STE-309: lets review reasons (STE-326) be compared across prompt versions. */
+  promptVersion?: GuardianPromptVersion;
+  /** Strategy mode: the planned subtopic this question was written for. */
+  subtopic?: string;
 }
 
 export interface ExistingExample {
@@ -149,6 +164,96 @@ Return only valid JSON:
   }
 }
 
+// --- Theme breakdown (STE-309, CONTENT_STRATEGY.md section 4) ---
+// Strategy mode replaces the fixed angle grid above with fan-facing subtopics, each with a hook.
+// Eval round 5 pointed at the forced angles (when, record, connection) as the likely source of
+// academic, overly specific questions.
+export interface ThemeSubtopic {
+  subtopic: string;
+  hook: string;
+}
+
+/** Parses the breakdown response; exported for testing. Drops blanks and repeated subtopics. */
+export function parseThemeBreakdown(content: string, count: number): ThemeSubtopic[] {
+  let parsed: { subtopics?: unknown };
+  try {
+    parsed = JSON.parse(content) as { subtopics?: unknown };
+  } catch {
+    return [];
+  }
+  const raw = Array.isArray(parsed.subtopics) ? parsed.subtopics : [];
+  const seen = new Set<string>();
+  const out: ThemeSubtopic[] = [];
+  for (const item of raw) {
+    const subtopic =
+      typeof (item as { subtopic?: unknown })?.subtopic === 'string'
+        ? (item as { subtopic: string }).subtopic.trim()
+        : '';
+    const hook =
+      typeof (item as { hook?: unknown })?.hook === 'string'
+        ? (item as { hook: string }).hook.trim()
+        : '';
+    const key = subtopic.toLowerCase();
+    if (!subtopic || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ subtopic, hook });
+    if (out.length === count) break;
+  }
+  return out;
+}
+
+async function planThemeBreakdown(
+  topic: string,
+  scope: StrategyScope,
+  count: number,
+  existingExamples: ExistingExample[]
+): Promise<ThemeSubtopic[]> {
+  const pillarJob = scope.kind === 'pillar' ? PILLAR_JOBS[scope.pillar] : undefined;
+  const prompt = buildThemeBreakdownPrompt(
+    topic,
+    count,
+    existingExamples.slice(0, MAX_EXISTING_EXAMPLES).map((ex) => ex.question),
+    pillarJob
+  );
+  try {
+    const response = await getOpenAI().chat.completions.create({
+      ...TRIVIA_AI_REQUEST_CONFIG,
+      messages: [
+        {
+          role: 'system',
+          content:
+            'You plan fun, fan-facing trivia batches. Always return valid JSON matching the requested schema.',
+        },
+        { role: 'user', content: prompt },
+      ],
+      response_format: { type: 'json_object' },
+      max_completion_tokens: 1536,
+    });
+    const subtopics = parseThemeBreakdown(response.choices[0]?.message?.content || '{}', count);
+    if (subtopics.length === 0) {
+      console.warn('[guardian] Theme breakdown returned no usable subtopics', { topic });
+    }
+    return subtopics;
+  } catch (error) {
+    console.error('[guardian] Theme breakdown failed — writing without a plan', { topic, error });
+    return [];
+  }
+}
+
+function buildSubtopicPlanBlock(subtopics: ThemeSubtopic[], count: number): string {
+  if (subtopics.length === 0) {
+    return `Choose ${count} distinct, fan-friendly subtopics yourself, one question each, spread across the whole topic.\n`;
+  }
+  const list = subtopics
+    .map((s, i) => `${i + 1}. ${s.subtopic}${s.hook ? ` — hook: ${s.hook}` : ''}`)
+    .join('\n');
+  const extra =
+    subtopics.length < count
+      ? ` Then choose ${count - subtopics.length} more distinct subtopics yourself.`
+      : '';
+  return `Plan — write exactly ONE question per subtopic below, in order, and use its hook in the question or explanation.${extra}\n${list}\n`;
+}
+
 // --- Strategy quotas (STE-249) ---
 // CONTENT_STRATEGY.md's pillar distribution target. Used to allocate a Mixed-pillar batch across
 // pillars using live inventory counts, so generation closes strategy gaps instead of amplifying
@@ -227,7 +332,9 @@ interface GenerateQuestionInput {
 function normalizeCandidate(
   raw: GenerateQuestionInput,
   topic: string,
-  pillar: string
+  pillar: string,
+  // Theme mode: keep the pillar the model tagged when it is a real one (section 4).
+  acceptModelPillar = false
 ): GenerateQuestionInput {
   const rawCategory = typeof raw.category === 'string' ? raw.category.trim() : '';
   // Only accept the AI-supplied category if it matches a canonical value; otherwise
@@ -254,16 +361,19 @@ function normalizeCandidate(
     }
   }
 
+  const modelPillar = typeof raw.pillar === 'string' ? raw.pillar.trim() : '';
   return {
     ...raw,
     id: typeof raw.id === 'string' && raw.id.trim().length > 0 ? raw.id : crypto.randomUUID(),
     category,
-    pillar,
+    pillar: acceptModelPillar && isStrategyPillar(modelPillar) ? modelPillar : pillar,
     status: 'pending',
     tags: Array.isArray(raw.tags) ? raw.tags : [],
     acceptableAnswers: Array.isArray(raw.acceptableAnswers) ? raw.acceptableAnswers : [],
   };
 }
+
+const THEME_PILLAR_FIELD = 'TimeCapsule | GlobalEh | FreshPrints | GreatOutdoors';
 
 const QUESTION_JSON_SCHEMA = (pillar: string) => `{
   "id": "uuid",
@@ -289,7 +399,10 @@ function buildNegativeExamplesBlock(examples: ExistingExample[]): string {
   return `\nAvoid generating questions that overlap in fact or framing with these existing questions on this topic. Each new question must test a DIFFERENT fact. Do not paraphrase, do not change the wording slightly to ask the same thing.\n\nExisting questions to avoid:\n${list}\n`;
 }
 
-const QUESTION_RULES = (pillar: string) => `Rules:
+const QUESTION_RULES = (pillar: string) =>
+  pillar === THEME_PILLAR_FIELD ? THEME_QUESTION_RULES : PILLAR_QUESTION_RULES(pillar);
+
+const PILLAR_QUESTION_RULES = (pillar: string) => `Rules:
 - Use a unique UUID as id.
 - Ensure all fields are filled and valid.
 - status must always be "pending".
@@ -299,6 +412,11 @@ const QUESTION_RULES = (pillar: string) => `Rules:
 - sourceName MUST be the human-readable name of that source (e.g. "Wikipedia", "Statistics Canada", "National Geographic"). Never use null or empty string.
 - If you cannot provide a verifiable source for a question, write a different question instead.
 - pillar must be "${pillar}".`;
+
+const THEME_QUESTION_RULES = PILLAR_QUESTION_RULES(THEME_PILLAR_FIELD).replace(
+  `- pillar must be "${THEME_PILLAR_FIELD}".`,
+  '- pillar must be exactly one of TimeCapsule, GlobalEh, FreshPrints or GreatOutdoors: the one the question fits best.'
+);
 
 /** Today's date as YYYY-MM-DD (UTC), the form the date rules show the model. */
 function formatPromptDate(now: Date): string {
@@ -352,12 +470,13 @@ function describeFailures(q: PendingQuestion): string[] {
 }
 
 async function runQaOnSingle(
-  q: ReturnType<typeof insertQuestionWithPendingStatusSchema.parse>
+  q: ReturnType<typeof insertQuestionWithPendingStatusSchema.parse>,
+  strategy: boolean
 ): Promise<PendingQuestion> {
   const id = q.id as string;
   const [auditReport, factCheckReport] = await Promise.all([
     Promise.resolve(auditQuestionQuality([q])),
-    batchFactCheck([{ ...q, id } as unknown as Question]),
+    batchFactCheck([{ ...q, id } as unknown as Question], { strategy }),
   ]);
 
   const qaFindings = auditReport.findings.filter((f) => f.questionId === id);
@@ -386,6 +505,29 @@ export interface GenerateQuestionsOptions {
    * current time; tests pass a fixed date.
    */
   now?: Date;
+  /**
+   * Content strategy v2.2 (STE-309). "pillar": one pillar of the default mix (the pillar
+   * argument must be a strategy pillar). "theme": a chosen theme; no pillar is targeted and each
+   * question is tagged with its best-fit pillar, falling back to the pillar argument. Either way
+   * the prompts carry the strategy (CONTENT_STRATEGY.md section 11), a theme breakdown replaces
+   * the angle grid, and the fact-check uses the v2 audience rules. Omitted, Guardian behaves as
+   * before. Off in production until eval round 6 shows it works.
+   */
+  strategy?: 'pillar' | 'theme';
+}
+
+/** Resolves options.strategy to a scope, or null for Guardian's original prompts. */
+export function strategyScopeOf(
+  strategy: GenerateQuestionsOptions['strategy'],
+  pillar: string
+): StrategyScope | null {
+  if (!strategy) return null;
+  if (strategy === 'pillar' && isStrategyPillar(pillar)) return { kind: 'pillar', pillar };
+  return { kind: 'theme' };
+}
+
+function buildStrategyPromptBlock(scope: StrategyScope | null): string {
+  return scope ? `\n${buildStrategyBlock(scope)}\n` : '';
 }
 
 function buildStyleGuideBlock(styleGuide: string | undefined): string {
@@ -401,6 +543,8 @@ async function repairQuestion(
   options: GenerateQuestionsOptions = {}
 ): Promise<PendingQuestion | null> {
   const now = options.now ?? new Date();
+  const scope = strategyScopeOf(options.strategy, pillar);
+  const schemaPillar = scope?.kind === 'theme' ? THEME_PILLAR_FIELD : pillar;
   const originalJson = JSON.stringify(
     {
       id: original.id,
@@ -419,7 +563,9 @@ async function repairQuestion(
     2
   );
 
-  const repairPrompt = `The following trivia question about "${topic}" for the "${pillar}" pillar failed quality checks.
+  const subject =
+    scope?.kind === 'theme' ? `the theme "${topic}"` : `"${topic}" for the "${pillar}" pillar`;
+  const repairPrompt = `The following trivia question about ${subject} failed quality checks.
 
 Original question:
 ${originalJson}
@@ -427,14 +573,14 @@ ${originalJson}
 Failures found:
 ${failureReasons.map((r, i) => `${i + 1}. ${r}`).join('\n')}
 
-Please return a corrected version of this question that fixes ALL of the failures above. If the answer itself is factually wrong, either correct it or replace the question entirely with a different fact about "${topic}". Keep the same pillar and general topic area. Keep the same difficulty unless a failure above specifies a corrected difficulty, in which case use that difficulty instead.
+Please return a corrected version of this question that fixes ALL of the failures above. If the answer itself is factually wrong, either correct it or replace the question entirely with a different fact about "${topic}". Keep the same ${scope?.kind === 'theme' ? 'theme' : 'pillar and general topic area'}. Keep the same difficulty unless a failure above specifies a corrected difficulty, in which case use that difficulty instead.
 
 Return valid JSON for exactly ONE question using this schema:
-${QUESTION_JSON_SCHEMA(pillar)}
+${QUESTION_JSON_SCHEMA(schemaPillar)}
 
-${QUESTION_RULES(pillar)}
+${QUESTION_RULES(schemaPillar)}
 ${DATE_RULES(now)}
-${buildNegativeExamplesBlock(existingExamples)}${buildStyleGuideBlock(options.styleGuide)}`;
+${buildNegativeExamplesBlock(existingExamples)}${buildStrategyPromptBlock(scope)}${buildStyleGuideBlock(options.styleGuide)}`;
 
   try {
     const response = await getOpenAI().chat.completions.create({
@@ -454,9 +600,14 @@ ${buildNegativeExamplesBlock(existingExamples)}${buildStyleGuideBlock(options.st
     const content = response.choices[0]?.message?.content || '{}';
     const raw = JSON.parse(content) as GenerateQuestionInput;
 
-    const normalized = normalizeCandidate({ ...raw, id: crypto.randomUUID() }, topic, pillar);
+    const normalized = normalizeCandidate(
+      { ...raw, id: crypto.randomUUID() },
+      topic,
+      pillar,
+      scope?.kind === 'theme'
+    );
     const validated = insertQuestionWithPendingStatusSchema.parse(normalized);
-    const repaired = await runQaOnSingle(validated);
+    const repaired = await runQaOnSingle(validated, scope !== null);
 
     if (isHardFailure(repaired)) {
       console.warn('[guardian] Repaired question still fails QA — dropping', {
@@ -469,7 +620,15 @@ ${buildNegativeExamplesBlock(existingExamples)}${buildStyleGuideBlock(options.st
     }
 
     const analysis = repaired.aiAnalysis as QuestionAiAnalysis;
-    return { ...repaired, aiAnalysis: { ...analysis, repaired: true } };
+    return {
+      ...repaired,
+      aiAnalysis: {
+        ...analysis,
+        repaired: true,
+        promptVersion: original.aiAnalysis.promptVersion,
+        ...(original.aiAnalysis.subtopic ? { subtopic: original.aiAnalysis.subtopic } : {}),
+      },
+    };
   } catch (error) {
     console.error('[guardian] Repair attempt failed', { originalId: original.id, error });
     return null;
@@ -488,35 +647,61 @@ export async function generateQuestions(
   // Resolve "today" once so the generation and repair prompts in one call share the same date.
   const now = options.now ?? new Date();
   const promptOptions: GenerateQuestionsOptions = { ...options, now };
+  const scope = strategyScopeOf(options.strategy, pillar);
+  const promptVersion: GuardianPromptVersion = scope ? CONTENT_STRATEGY_VERSION : 'guardian-v1';
+  const schemaPillar = scope?.kind === 'theme' ? THEME_PILLAR_FIELD : pillar;
 
   console.info('[guardian] Generating questions', {
     topic,
     pillar,
     count: normalizedCount,
     negativeExamples: Math.min(existingExamples.length, MAX_EXISTING_EXAMPLES),
+    promptVersion,
+    scope: scope?.kind ?? null,
   });
 
-  const coverageCells = await planCoverage(topic, pillar, normalizedCount, existingExamples);
-  console.info('[guardian] Coverage plan', {
-    topic,
-    pillar,
-    cells: coverageCells.map((c) => `${c.subtopic} (${c.angle})`),
-  });
+  let planBlock: string;
+  let subtopics: ThemeSubtopic[] = [];
+  if (scope) {
+    subtopics = await planThemeBreakdown(topic, scope, normalizedCount, existingExamples);
+    console.info('[guardian] Theme breakdown', {
+      topic,
+      scope: scope.kind,
+      subtopics: subtopics.map((s) => s.subtopic),
+    });
+    planBlock = buildSubtopicPlanBlock(subtopics, normalizedCount);
+  } else {
+    const coverageCells = await planCoverage(topic, pillar, normalizedCount, existingExamples);
+    console.info('[guardian] Coverage plan', {
+      topic,
+      pillar,
+      cells: coverageCells.map((c) => `${c.subtopic} (${c.angle})`),
+    });
+    planBlock = buildCoveragePlanBlock(coverageCells);
+  }
 
-  const prompt = `Generate exactly ${normalizedCount} trivia questions about "${topic}" for the "${pillar}" pillar.
+  const request =
+    scope?.kind === 'theme'
+      ? `Generate exactly ${normalizedCount} trivia questions for the theme "${topic}".`
+      : `Generate exactly ${normalizedCount} trivia questions about "${topic}" for the "${pillar}" pillar.`;
+  const orderRule = scope
+    ? `- Return exactly ${normalizedCount} items, one per planned subtopic, in the same order.`
+    : `- Return exactly ${normalizedCount} items, one per coverage cell above, in the same order.`;
 
-${buildCoveragePlanBlock(coverageCells)}
+  const prompt = `${request}
+
+${planBlock}
 Return only valid JSON in this exact envelope:
 {
   "questions": [
-    ${QUESTION_JSON_SCHEMA(pillar)}
+    ${QUESTION_JSON_SCHEMA(schemaPillar)}
   ]
 }
 
-${QUESTION_RULES(pillar)}
+${QUESTION_RULES(schemaPillar)}
 ${DATE_RULES(now)}
-- Return exactly ${normalizedCount} items, one per coverage cell above, in the same order.
-${buildNegativeExamplesBlock(existingExamples)}${buildStyleGuideBlock(options.styleGuide)}`;
+${orderRule}
+${buildNegativeExamplesBlock(existingExamples)}${buildStrategyPromptBlock(scope)}${buildStyleGuideBlock(options.styleGuide)}`;
 
   let content = '{}';
 
@@ -559,7 +744,12 @@ ${buildNegativeExamplesBlock(existingExamples)}${buildStyleGuideBlock(options.st
 
     validated = rawQuestions.map((item) =>
       insertQuestionWithPendingStatusSchema.parse(
-        normalizeCandidate((item ?? {}) as GenerateQuestionInput, topic, pillar)
+        normalizeCandidate(
+          (item ?? {}) as GenerateQuestionInput,
+          topic,
+          pillar,
+          scope?.kind === 'theme'
+        )
       )
     );
 
@@ -590,7 +780,7 @@ ${buildNegativeExamplesBlock(existingExamples)}${buildStyleGuideBlock(options.st
 
   const [auditReport, factCheckReport] = await Promise.all([
     Promise.resolve(auditQuestionQuality(validated)),
-    batchFactCheck(validated as unknown as Question[]),
+    batchFactCheck(validated as unknown as Question[], { strategy: scope !== null }),
   ]);
 
   // Build a per-question findings map from the audit report
@@ -602,7 +792,7 @@ ${buildNegativeExamplesBlock(existingExamples)}${buildStyleGuideBlock(options.st
   }
 
   // Attach aiAnalysis to each question
-  const questionsWithAnalysis: PendingQuestion[] = validated.map((q) => {
+  const questionsWithAnalysis: PendingQuestion[] = validated.map((q, index) => {
     const id = q.id as string;
     const qaFindings = findingsByQuestionId.get(id) ?? [];
     const factCheck: FactCheckVerdict = factCheckReport.results.find(
@@ -616,10 +806,11 @@ ${buildNegativeExamplesBlock(existingExamples)}${buildStyleGuideBlock(options.st
       reason: 'No verdict returned.',
     };
 
+    const subtopic = subtopics[index]?.subtopic;
     return {
       ...q,
       status: 'pending' as const,
-      aiAnalysis: { qaFindings, factCheck },
+      aiAnalysis: { qaFindings, factCheck, promptVersion, ...(subtopic ? { subtopic } : {}) },
     };
   });
 

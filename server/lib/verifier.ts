@@ -2,7 +2,7 @@ import OpenAI from 'openai';
 
 import type { Question } from '@shared/models/questions';
 import { TRIVIA_AI_REQUEST_CONFIG } from './ai-model-config';
-import { buildQualityControlPrompt } from './quality-control-prompt';
+import { buildQualityControlPrompt, type QualityControlOptions } from './quality-control-prompt';
 
 let _openai: OpenAI | null = null;
 function getOpenAI(): OpenAI {
@@ -60,10 +60,14 @@ interface RawVerdict {
 
 const BATCH_SIZE = 50;
 
-async function factCheckBatch(batch: Question[], reviewDate: Date): Promise<FactCheckVerdict[]> {
+async function factCheckBatch(
+  batch: Question[],
+  reviewDate: Date,
+  options: QualityControlOptions
+): Promise<FactCheckVerdict[]> {
   if (batch.length === 0) return [];
 
-  const prompt = buildQualityControlPrompt(batch, reviewDate);
+  const prompt = buildQualityControlPrompt(batch, reviewDate, options);
 
   const startedAt = Date.now();
   console.info('[verifier] Fact-checking batch', { count: batch.length });
@@ -180,7 +184,10 @@ async function factCheckBatch(batch: Question[], reviewDate: Date): Promise<Fact
   }
 }
 
-export async function batchFactCheck(questions: Question[]): Promise<FactCheckReport> {
+export async function batchFactCheck(
+  questions: Question[],
+  options: QualityControlOptions = {}
+): Promise<FactCheckReport> {
   if (questions.length === 0) {
     return { totalChecked: 0, results: [] };
   }
@@ -197,7 +204,7 @@ export async function batchFactCheck(questions: Question[]): Promise<FactCheckRe
   // Process chunks sequentially to avoid rate limits
   const allResults: FactCheckVerdict[] = [];
   for (const chunk of chunks) {
-    const chunkResults = await factCheckBatch(chunk, reviewDate);
+    const chunkResults = await factCheckBatch(chunk, reviewDate, options);
     allResults.push(...chunkResults);
   }
 

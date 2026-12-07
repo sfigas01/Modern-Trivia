@@ -125,3 +125,24 @@ describe('buildQualityControlPrompt', () => {
     expect(prompt).toContain('older than the cutoff');
   });
 });
+
+describe('buildQualityControlPrompt — content strategy option (STE-309)', () => {
+  const questions = [makeQuestion({ id: 'q1', question: 'What is the capital of France?' })];
+  const reviewDate = new Date('2026-04-25T00:00:00.000Z');
+
+  it('is unchanged when the option is off', () => {
+    expect(buildQualityControlPrompt(questions, reviewDate, {})).toBe(
+      buildQualityControlPrompt(questions, reviewDate)
+    );
+    expect(buildQualityControlPrompt(questions, reviewDate)).not.toContain('US content test');
+  });
+
+  it('uses the v2 audience rules and the 24-month FreshPrints window', () => {
+    const prompt = buildQualityControlPrompt(questions, reviewDate, { strategy: true });
+    expect(prompt).toContain('FreshPrints freshness cutoff: 2024-04-25');
+    expect(prompt).toContain('Apply the US content test');
+    expect(prompt).toContain('never fail a question for its pillar alone');
+    expect(prompt).toContain('Academic or textbook questions');
+    expect(prompt).not.toContain('roughly the last 3 months');
+  });
+});
