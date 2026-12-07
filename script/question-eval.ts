@@ -27,6 +27,7 @@ import OpenAI from 'openai';
 
 import { TRIVIA_AI_REQUEST_CONFIG } from '../server/lib/ai-model-config';
 import { generateQuestions } from '../server/lib/guardian';
+import { isStrategyPillar } from '../server/lib/content-strategy-prompt';
 import { auditQuestionQuality } from '../server/lib/question-quality-audit';
 import {
   JUDGE_CALIBRATION_V2,
@@ -285,7 +286,12 @@ async function generateGuardian(
     : [];
   const generated = await generateQuestions(theme.theme, count, theme.pillar, examples, options);
   const questions = generated.flatMap((q) => {
-    const normalized = normalizeGeneratedQuestion(q, theme.pillar);
+    // Theme-mode strategy tags each question with its best-fit pillar; keep that pillar.
+    const pillar =
+      spec.strategy === 'theme' && isStrategyPillar(String(q.pillar))
+        ? (q.pillar as EvalPillar)
+        : theme.pillar;
+    const normalized = normalizeGeneratedQuestion(q, pillar);
     return normalized ? [{ question: normalized, guardian: guardianVerdictOf(q.aiAnalysis) }] : [];
   });
   return { questions, droppedByGate: null };
