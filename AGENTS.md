@@ -56,6 +56,11 @@ Scripts in `scripts/` run admin operations against a deployed app over HTTP with
 - `npm run check:library` is read-only; `npm run apply:decisions` defaults to a dry run, applies in small batches with read-back, never deletes (retire = status `rejected`) and writes an undo log.
 - Never show the owner an answer unless they ask about a specific question.
 
+### Content strategy and the generator (STE-309)
+
+- `CONTENT_STRATEGY.md` sections 1, 2, 4 and 5 reach generation through `server/lib/content-strategy-prompt.ts`. When either changes, change the other in the same PR; `content-strategy-prompt.test.ts` fails when their numbered rules differ.
+- Prompt changes that steer generation are proven with an eval round (`docs/guides/question_eval.md`) before production uses them.
+
 ## Git, Branch, and Worktree Rules
 
 ### Core workflow
