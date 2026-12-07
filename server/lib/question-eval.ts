@@ -374,12 +374,19 @@ export function mergeRetriedGeneration(
   const retriedKeys = new Set(retried.stats.map((s) => `${s.arm}:${s.themeId}`));
   const isRetried = (arm: string, themeId: string | null) =>
     themeId !== null && retriedKeys.has(`${arm}:${themeId}`);
+  // Fold the failed attempt's whole spend (every game and call of the pair) into the first
+  // retried stat for that pair, so cost per arm includes it exactly once.
+  const folded = new Set<string>();
   const stats = [
     ...previous.stats.filter((s) => !isRetried(s.arm, s.themeId)),
     ...retried.stats.map((s) => {
-      const old = previous.stats.find((p) => p.arm === s.arm && p.themeId === s.themeId);
-      // Fold the failed attempt's spend into the retry so cost per arm includes it.
-      return old ? { ...s, costUsd: s.costUsd + old.costUsd } : s;
+      const pair = `${s.arm}:${s.themeId}`;
+      if (folded.has(pair)) return s;
+      folded.add(pair);
+      const oldCost = previous.stats
+        .filter((p) => p.arm === s.arm && p.themeId === s.themeId)
+        .reduce((sum, p) => sum + p.costUsd, 0);
+      return { ...s, costUsd: s.costUsd + oldCost };
     }),
   ];
   return {
@@ -1414,13 +1421,18 @@ export function computeReport(input: {
 
   const arms: ArmOperations[] = armSpecs.map(({ id: arm }) => {
     const stats = candidatesFile.stats.filter((s) => s.arm === arm && (s.game ?? 1) === 1);
-    const kept = groups.find((g) => g.group === arm)!.keep;
+    const group = groups.find((g) => g.group === arm)!;
+    const kept = group.keep;
     const costUsd = stats.reduce((sum, s) => sum + s.costUsd, 0);
+    const delivered = stats.reduce((sum, s) => sum + s.delivered, 0);
+    // When the owner rated a sample, scale the keep rate up to the whole batch before dividing.
+    const keptInBatch =
+      group.rated > 0 && group.rated < delivered ? (kept / group.rated) * delivered : kept;
     const gateCounts = stats.map((s) => s.droppedByGate);
     return {
       arm,
       requested: stats.reduce((sum, s) => sum + s.requested, 0),
-      delivered: stats.reduce((sum, s) => sum + s.delivered, 0),
+      delivered,
       errors: stats.filter((s) => s.error).length,
       droppedByGate: gateCounts.every((c) => c === null)
         ? null
@@ -1428,7 +1440,7 @@ export function computeReport(input: {
       costUsd,
       latencyMs: stats.reduce((sum, s) => sum + s.latencyMs, 0),
       kept,
-      costPerKeptUsd: kept > 0 ? costUsd / kept : null,
+      costPerKeptUsd: keptInBatch > 0 ? costUsd / keptInBatch : null,
     };
   });
 
