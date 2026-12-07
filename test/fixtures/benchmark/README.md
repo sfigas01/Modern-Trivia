@@ -132,7 +132,6 @@ year. Labels describe relationships, not answer correctness, and were written by
 the implementation agent before any detector run.
 
 With the definition change, `blind-extra-negative-23` in `semantic-blind-eval.json`
-("What is the atomic number of oxygen?" vs "Which element has atomic number 8?")
-is a reversed pair, so its label changed from distinct to semantic_duplicate. It
+(an element and its atomic number, asked both ways) is a reversed pair, so its label changed from distinct to semantic_duplicate. It
 is the only relabelled case: the other distinct controls ask different facts and
 stay distinct. Before/after results are in `docs/guides/semantic-dedup.md`.
