@@ -65,6 +65,20 @@ The owner reviews without seeing answers. The eval showed that a quick read is n
 
 The status helpers and hold-reason text shared by the server and the screen live in `shared/models/question-evidence.ts`.
 
+### Review reasons (STE-326)
+
+The owner can say why a question was rejected, or what was fixed before promoting it. Reasons are optional: Reject with nothing picked still works in one click.
+
+- **Reasons** (one tap each, any number): Too academic, Too obscure / niche, Too vague, Duplicate, Wrong or out of date, More than one right answer, Doesn't fit the audience, Not fun. Plus an optional free-text note (up to 1,000 characters).
+- **Reject** (`POST /api/staging/:id/reject`): optional body `{ "reasons": [...], "note": "..." }`. Rejecting keeps the row (status `rejected`); it is never deleted, so the reason stays with the question. Every reject stores `aiAnalysis.review` (`action: "rejected"`, `reasons`, `note`, `topic`, `reviewedBy`, `reviewedAt`), with `reasons: []` when none were picked. Unknown reasons return 422.
+- **Promote after a fix** (`POST /api/staging/:id/promote`): the same optional `reasons` and `note` fields. If either is sent, `aiAnalysis.review` is stored with `action: "fixed"`. A plain promote stores no review.
+- **Topic:** generation now stores the topic typed on the staging screen as `aiAnalysis.topic` (metadata only; it does not change what is generated). Questions staged before this use their category.
+- **Counts** (`GET /api/staging/review-reasons`, "Why questions were rejected" on the staging screen): per topic, how many were rejected for each reason, how many had no reason, and what was fixed before promoting. Counts only: no question text, answers or notes.
+- **Spoilers:** reasons never reveal an answer. A note may, so notes are not shown on cards or in the counts.
+- **Not yet used by generation.** STE-309 and eval round 6 decide how these reasons feed generation or the judge.
+
+Reason names, labels, validation and the summary live in `shared/models/review-reasons.ts`.
+
 ## Measured performance
 
 Replaying eval rounds 2 and 3 (59 questions with hand-verified truth labels) through this module's policy:
