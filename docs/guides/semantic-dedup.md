@@ -1,18 +1,66 @@
-# Semantic duplicate and conflicting-answer detection (STE-26)
+# Semantic duplicate and conflicting-answer detection (STE-26, STE-322)
 
-The generation gate and library sweep compare question-only embeddings, then ask
-the shared trivia model configuration (currently GPT-5.4 mini with reasoning disabled)
-to distinguish equivalent facts, incompatible
-answers, distinct facts, and uncertain pairs. Factual scope includes entity,
-attribute, time period, location and qualifiers. Similarity alone does not prove
-contradiction. Equivalent spellings/aliases must not become answer conflicts.
+The generation gate and the admin quality sweep share one detector
+(`server/lib/duplicate-detector.ts`). It finds candidate pairs cheaply, then asks
+the shared trivia model configuration (currently GPT-5.4 mini with reasoning
+disabled) to call each pair equivalent, conflict, distinct or uncertain.
+Similarity alone does not prove contradiction. Equivalent spellings and aliases
+must not become answer conflicts.
 
-Exact questions with identical normalized answers use the cheap exact path.
-Every other retrieved pair, including fuzzy text matches, is adjudicated. The
-retrieval threshold is 0.55, with 0.80 string similarity and the existing
-answer-similarity fallback. Live controlled-fixture results are recorded below;
-these settings are not yet validated on a separately held-out real-library set. Embeddings use text-embedding-3-small with
-1536 dimensions; see the [official embedding guide](https://developers.openai.com/api/docs/guides/embeddings).
+## What counts as a duplicate (STE-322)
+
+The detector uses the owner's definition from `CONTENT_STRATEGY.md` section 5:
+two questions are duplicates when knowing one answer gives away the other, **in
+either direction**. That includes rewordings and **reversed pairs**, where one
+question names the other's answer and asks for what the other used as its clue.
+"Who holds the record for the most Olympic gold medals?" duplicates "Michael
+Phelps holds what Olympic record?"
+
+- A reversed pair whose answers match each other's clues is a duplicate. One
+  whose answers cannot both be true (the second question names a different
+  record holder) is a conflict.
+- **Different facts about the same person or thing stay distinct**: "Who wrote
+  Hamlet?" and "In what year was William Shakespeare born?" A question that
+  merely names another question's answer, without testing the same fact, is not
+  a duplicate. The library review guide leaves those to the owner.
+- Time periods, editions and qualifiers still separate facts (the 2010 host vs
+  the 2014 host).
+
+Before STE-322 the judge treated "an identity and a property of that identity"
+as different requests, so reversed pairs passed as distinct. The library sweep
+(STE-318) already used the owner's definition with its own judge; the gate now
+matches it and shares its text helpers (`answerAppearsIn`,
+`questionAndAnswerText` in `server/lib/library-check.ts`).
+
+## Finding candidate pairs
+
+A pair goes to the judge when any of these holds:
+
+- the questions are identical, or at least 0.80 similar as strings;
+- the answers are at least 0.70 similar as strings;
+- the question-only embeddings are at least 0.55 cosine-similar;
+- **(STE-322)** the question-plus-answer embeddings ("question Answer: answer")
+  are at least 0.55 cosine-similar, which puts a reversed pair close together;
+- **(STE-322)** one question's wording contains the other's answer as a whole
+  phrase. Answers shorter than four characters are ignored as too generic.
+
+Exact questions with identical normalized answers skip the judge. Every other
+candidate, including fuzzy text matches, is adjudicated. Embeddings use
+text-embedding-3-small with 1536 dimensions; see the
+[official embedding guide](https://developers.openai.com/api/docs/guides/embeddings).
+
+Question-plus-answer vectors are computed fresh on every run and never stored:
+the cache holds one question-only vector per question, and adding a second kind
+would need a migration. On the current library this costs about 2 seconds and a
+fraction of a cent per run.
+
+**Library measurement (2026-12-07, 358 approved and pending questions, embeddings
+only).** Over the whole library the old rules find 174 candidate pairs. The
+question-plus-answer vectors add 42 and the answer-in-question rule adds 94. A
+generated batch is compared with the whole library: for a 20-question batch,
+sampled from the library, the judge sees about 34 pairs on average (19 before),
+95th percentile 56 and worst case 97. That is well under the 500-pair cap, so the
+wider search should not make generation fail as incomplete.
 
 ## Storage and deployment
 

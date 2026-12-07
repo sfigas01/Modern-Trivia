@@ -120,3 +120,19 @@ Forty independently authored relation records were checked for inverted question
 ambiguous scope and duplicate subjects BEFORE detector execution, then expanded
 into 40 duplicate/conflict/distinct triples. Ten alias and ten temporal controls
 were added before evaluation. See the guide for provenance and limitations.
+
+### Reversed pairs (STE-322)
+
+`semantic-reversed-eval.json` covers the owner's duplicate definition (knowing one
+answer gives away the other, in either direction). It holds 41 pairs: 15 reversed
+duplicates (including the Olympic gold medal record example and the 1971 Joni
+Mitchell album flagged in eval round 5), 10 reversed conflicts, and 16 distinct
+controls that ask a different fact about the same person or thing, or a different
+year. Labels describe relationships, not answer correctness, and were written by
+the implementation agent before any detector run.
+
+With the definition change, `blind-extra-negative-23` in `semantic-blind-eval.json`
+("What is the atomic number of oxygen?" vs "Which element has atomic number 8?")
+is a reversed pair, so its label changed from distinct to semantic_duplicate. It
+is the only relabelled case: the other distinct controls ask different facts and
+stay distinct. Before/after results are in `docs/guides/semantic-dedup.md`.
