@@ -1,0 +1,60 @@
+{
+  "schemaVersion": "question-eval-config-v1",
+  "note": "Round 6: Guardian with content strategy v2.2 (STE-309) against Guardian as staging runs it today. Same themes as round 5, one call of 15 per theme in both arms; the owner rates a random sample from each batch.",
+  "questionsPerThemePerArm": 15,
+  "ratedPerThemePerArm": 6,
+  "generationModel": "gpt-5.4-mini",
+  "judgeModel": "gpt-6.1-sol",
+  "verifyModel": "gpt-6.1-sol",
+  "arms": [
+    {
+      "id": "A",
+      "label": "A: Guardian as staging runs it today",
+      "generator": "guardian"
+    },
+    {
+      "id": "S",
+      "label": "S: Guardian with content strategy v2.2 and theme breakdown",
+      "generator": "guardian",
+      "strategy": "theme"
+    }
+  ],
+  "themes": [
+    {
+      "id": "classic-sitcoms",
+      "theme": "Classic sitcoms",
+      "pillar": "GlobalEh",
+      "kind": "standard",
+      "note": "Owner's staging run on 2026-11-29 (GlobalEh) came back niche: The Honeymooners, The Andy Griffith Show."
+    },
+    {
+      "id": "canadian-music",
+      "theme": "Canadian music",
+      "pillar": "TimeCapsule",
+      "kind": "canadian",
+      "note": "Canadiana. Risk: chart records and 'first Canadian to' claims."
+    },
+    {
+      "id": "dinosaurs",
+      "theme": "Dinosaurs and prehistoric life",
+      "pillar": "GreatOutdoors",
+      "kind": "standard",
+      "note": "Broad, all ages. Risk: textbook classification questions."
+    },
+    {
+      "id": "olympics",
+      "theme": "The Olympics",
+      "pillar": "GlobalEh",
+      "kind": "standard",
+      "note": "Records, medal counts and firsts. Risk: time-sensitive claims."
+    }
+  ],
+  "libraryAnchors": {
+    "source": "server/seed-data.json",
+    "ids": []
+  },
+  "plantedBad": {
+    "source": "test/fixtures/benchmark/cases.json",
+    "ids": []
+  }
+}

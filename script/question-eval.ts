@@ -276,7 +276,10 @@ async function generateGuardian(
   count: number,
   history: EvalQuestion[]
 ): Promise<ArmOutput> {
-  const options = spec.styleGuide === 'v2' ? { styleGuide: WRITER_STYLE_GUIDE_V2 } : {};
+  const options = {
+    ...(spec.styleGuide === 'v2' ? { styleGuide: WRITER_STYLE_GUIDE_V2 } : {}),
+    ...(spec.strategy ? { strategy: spec.strategy } : {}),
+  };
   const examples = spec.history
     ? history.map((q) => ({ question: q.question, answer: q.answer }))
     : [];
