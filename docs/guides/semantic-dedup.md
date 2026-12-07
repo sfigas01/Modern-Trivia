@@ -62,6 +62,58 @@ sampled from the library, the judge sees about 34 pairs on average (19 before),
 95th percentile 56 and worst case 97. That is well under the 500-pair cap, so the
 wider search should not make generation fail as incomplete.
 
+## Validation record — 2026-12-07 (STE-322)
+
+All five pair sets were run live on main's gate ("before") and then on this
+change ("after"), one run at a time, against the same labels. The labels use the
+owner's definition, so `blind-extra-negative-23` (a reversed pair) counts as a
+duplicate in both runs. Duplicate and conflict results are TP/FP/FN.
+
+| Set (pairs)                    | Before: duplicates | Before: conflicts | After: duplicates | After: conflicts | Accuracy before → after |
+| ------------------------------ | ------------------ | ----------------- | ----------------- | ---------------- | ----------------------- |
+| `semantic-reversed-eval` (41)  | 1/0/14             | 0/0/10            | 14/0/1            | 6/0/4            | 41.5% → 87.8%           |
+| `semantic-reviewed-eval` (140) | 50/0/0             | 40/2/0            | 50/0/0            | 40/0/0           | 98.6% → 100%            |
+| `semantic-pairs` (130)         | 50/0/0             | 40/1/0            | 50/0/0            | 40/1/0           | 99.2% → 99.2%           |
+| `semantic-holdout` (130)       | 50/0/0             | 40/6/0            | 50/0/0            | 39/0/1           | 95.4% → 99.2%           |
+| `semantic-blind-eval` (170)    | 73/4/5             | 38/1/2            | 76/3/2            | 40/1/0           | 92.9% → 96.5%           |
+
+What this shows:
+
+- **Reversed duplicates are now caught**: 14 of 15, up from 1. The miss is a
+  reversed album pair (the band versus the album title, asked through its last
+  track).
+- **Different facts about the same thing stay distinct**: all 16 same-subject
+  controls in the reversed set pass, and no existing duplicate was lost in the
+  other sets. No new false duplicates appeared.
+- **Reversed conflicts are only partly caught**: 6 of 10. The judge calls
+  "Usain Bolt holds what Olympic record?" distinct from "Who holds the record for
+  the most Olympic gold medals?" rather than a conflict. The same happens when a
+  known work is credited to the wrong artist or composer. Such a question still
+  passes the gate, but its claim is false, so the correctness gate (STE-308)
+  should hold or fail it. A prompt fix was not attempted, so this set stays an
+  untouched measurement.
+- Main's gate gave 10 false conflicts on temporal or scope controls in this run
+  (6 in the holdout set); the new prompt gave 2. That gap is not claimed as an
+  improvement until a repeat run confirms it: the model's answers vary run to run.
+- Gate results: the reviewed and holdout sets pass the acceptance gates after the
+  change. The other sets fail them both before and after. `semantic-pairs` fails
+  on one false control conflict (a different control each run). The blind set's
+  remaining misses are mostly the label problems recorded earlier in this guide.
+  The reversed set fails only on conflict recall.
+
+Cost: about 724,000 input and 78,000 output tokens for both passes together,
+under US$2.08 even at deliberately high ceiling prices. Runtime for the after
+pass was about 13 minutes for 611 pairs. Reports (IDs and labels only) are in
+the ignored `reports/ste322/` folder.
+
+Labels were written by the implementation agent, not independently reviewed. The
+reversed set is new and untouched by tuning, but it is small (41 pairs). Rerun
+it after any prompt or model change:
+
+```sh
+npm run benchmark -- --semantic-pairs --live --input test/fixtures/benchmark/semantic-reversed-eval.json --json reports/semantic-reversed-benchmark.json
+```
+
 ## Storage and deployment
 
 Apply `migrations/0007_question_embeddings.sql` through the normal migration
