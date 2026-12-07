@@ -80,7 +80,8 @@ Wikipedia treats requests from cloud servers (Railway, Claude Code cloud session
 2. Propose an **owner-only** OAuth 2.0 consumer: any name (for example "Modern Trivia correctness check"), tick "This consumer is for use only by <your username>", and grant only **Basic rights**. No other permissions are needed; the check only reads.
 3. Submit. The page shows the **access token** once. Copy it.
 4. In Railway: project **Modern Trivia** → service `modern-trivia` → **Variables** → New variable, name `WIKIMEDIA_ACCESS_TOKEN`, paste the token. Railway redeploys the service.
-5. For local runs, put it in `.env.local` (gitignored). Never commit it or paste it into chat, PRs, Linear or logs. If it is exposed, revoke it at `Special:OAuthManageMyGrants` and create a new one.
+5. For local script runs (`npm run check:library`, `npm run eval:questions`), set it in the shell environment the same way as `AI_INTEGRATIONS_OPENAI_API_KEY`. The scripts read it from `process.env` only; `script/library-check.ts` reads `.env.local` for `ADMIN_API_KEY` and `PROD_URL` but does not load this variable from it.
+6. Never commit the token or paste it into chat, PRs, Linear or logs. If it is exposed, revoke it at `Special:OAuthManageMyGrants` and create a new one.
 
 ## Measured performance
 
