@@ -1,0 +1,68 @@
+{
+  "schemaVersion": "question-eval-config-v1",
+  "note": "Round 5: staging asks Guardian for 15 questions in one call, and the owner found those batches niche and too precise. Earlier rounds asked for 2 per call. Does splitting a staging-sized batch into smaller calls make it better? Same 15 questions per theme in every arm; the owner rates a random sample from each batch.",
+  "questionsPerThemePerArm": 15,
+  "ratedPerThemePerArm": 4,
+  "generationModel": "gpt-5.4-mini",
+  "judgeModel": "gpt-6.1-sol",
+  "verifyModel": "gpt-6.1-sol",
+  "arms": [
+    {
+      "id": "A",
+      "label": "A: one call of 15 (staging today)",
+      "generator": "guardian"
+    },
+    {
+      "id": "C",
+      "label": "C: three calls of 5, each with the batch so far as history",
+      "generator": "guardian",
+      "history": true,
+      "perCall": 5
+    },
+    {
+      "id": "P",
+      "label": "P: calls of 2, each with the batch so far as history (earlier rounds' size)",
+      "generator": "guardian",
+      "history": true,
+      "perCall": 2
+    }
+  ],
+  "themes": [
+    {
+      "id": "classic-sitcoms",
+      "theme": "Classic sitcoms",
+      "pillar": "GlobalEh",
+      "kind": "standard",
+      "note": "Owner's staging run on 2026-11-29 (GlobalEh) came back niche: The Honeymooners, The Andy Griffith Show."
+    },
+    {
+      "id": "canadian-music",
+      "theme": "Canadian music",
+      "pillar": "TimeCapsule",
+      "kind": "canadian",
+      "note": "Canadiana. Risk: chart records and 'first Canadian to' claims."
+    },
+    {
+      "id": "dinosaurs",
+      "theme": "Dinosaurs and prehistoric life",
+      "pillar": "GreatOutdoors",
+      "kind": "standard",
+      "note": "Broad, all ages. Risk: textbook classification questions."
+    },
+    {
+      "id": "olympics",
+      "theme": "The Olympics",
+      "pillar": "GlobalEh",
+      "kind": "standard",
+      "note": "Records, medal counts and firsts. Risk: time-sensitive claims."
+    }
+  ],
+  "libraryAnchors": {
+    "source": "server/seed-data.json",
+    "ids": []
+  },
+  "plantedBad": {
+    "source": "test/fixtures/benchmark/cases.json",
+    "ids": []
+  }
+}

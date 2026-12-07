@@ -41,6 +41,7 @@ import {
   priceForModel,
   renderReportMarkdown,
   runGeneration,
+  sampleRated,
   shuffle,
   spearman,
   toCsv,
@@ -863,6 +864,156 @@ describe('round 3: repeats', () => {
     expect(result.candidates[0].id).toBe('T-volcanoes-1');
     expect(result.candidates[2].id).toBe('T-volcanoes-g2-1');
     expect(result.stats.map((s) => s.game)).toEqual([1, 2, 3]);
+  });
+
+  it('builds one batch from several calls when an arm sets perCall', async () => {
+    const calls: Array<{ count: number; history: number }> = [];
+    const arms: ArmSpec[] = [
+      { id: 'A', label: 'A: one call', generator: 'guardian' },
+      { id: 'C', label: 'C: calls of 2', generator: 'guardian', history: true, perCall: 2 },
+    ];
+    const tracker = new SpendTracker(5);
+    const result = await runGeneration(
+      [THEMES[0]],
+      arms,
+      5,
+      {
+        generate: async (spec, theme, count, history) => {
+          if (spec.id === 'C') calls.push({ count, history: history.length });
+          return {
+            questions: Array.from({ length: count }, (_, i) => ({
+              question: makeQuestion(`${spec.id} ${theme.id} h${history.length} ${i}`),
+              guardian: null,
+            })),
+            droppedByGate: 0,
+          };
+        },
+        now: () => 0,
+      },
+      tracker
+    );
+    // 5 in calls of 2: 2, 2, 1, each seeing the batch so far.
+    expect(calls).toEqual([
+      { count: 2, history: 0 },
+      { count: 2, history: 2 },
+      { count: 1, history: 4 },
+    ]);
+    const c = result.candidates.filter((x) => x.group === 'C');
+    expect(c.map((x) => x.id)).toEqual([1, 2, 3, 4, 5].map((n) => `C-volcanoes-${n}`));
+    expect(c.every((x) => x.game === undefined)).toBe(true);
+    expect(result.stats.filter((s) => s.arm === 'A')).toHaveLength(1);
+    expect(result.stats.filter((s) => s.arm === 'C').map((s) => s.chunk)).toEqual([1, 2, 3]);
+  });
+
+  it('folds every earlier call of a retried pair into the retry cost exactly once', () => {
+    const stat = (chunk: number, costUsd: number) => ({
+      arm: 'C',
+      themeId: 'volcanoes',
+      chunk,
+      requested: 2,
+      delivered: 2,
+      droppedByGate: null,
+      error: chunk === 2 ? 'boom' : null,
+      latencyMs: 0,
+      costUsd,
+      inputTokens: 0,
+      outputTokens: 0,
+    });
+    const previous = {
+      schemaVersion: 'question-eval-v1',
+      runId: 'r',
+      createdAt: '',
+      generationModel: 'm',
+      questionsPerThemePerArm: 4,
+      themes: [THEMES[0]],
+      candidates: [],
+      stats: [stat(1, 0.1), stat(2, 0.2)],
+      grounding: {},
+    } as unknown as CandidatesFile;
+    const merged = mergeRetriedGeneration(previous, {
+      candidates: [],
+      stats: [stat(1, 0.01), stat(2, 0.02)],
+      grounding: {},
+    });
+    const total = merged.stats.reduce((sum, s) => sum + s.costUsd, 0);
+    expect(total).toBeCloseTo(0.1 + 0.2 + 0.01 + 0.02);
+    expect(merged.stats).toHaveLength(2);
+  });
+
+  it('scales cost per kept question to the whole batch when only a sample was rated', () => {
+    const candidates = [1, 2, 3, 4].map((n) => ({
+      id: `A-volcanoes-${n}`,
+      group: 'A',
+      themeId: 'volcanoes',
+      theme: 'Volcanoes',
+      question: makeQuestion(`Q${n}`),
+      guardian: null,
+    })) as Candidate[];
+    const candidatesFile = {
+      schemaVersion: 'question-eval-v1',
+      runId: 'r',
+      createdAt: '',
+      generationModel: 'm',
+      questionsPerThemePerArm: 4,
+      ratedPerThemePerArm: 2,
+      arms: [{ id: 'A', label: 'A', generator: 'guardian' }],
+      themes: [THEMES[0]],
+      candidates,
+      stats: [
+        {
+          arm: 'A',
+          themeId: 'volcanoes',
+          requested: 4,
+          delivered: 4,
+          droppedByGate: null,
+          error: null,
+          latencyMs: 0,
+          costUsd: 0.4,
+          inputTokens: 0,
+          outputTokens: 0,
+        },
+      ],
+      grounding: {},
+    } as unknown as CandidatesFile;
+    const sheet = buildBlindSheet(candidates.slice(0, 2), 7);
+    const [header, ...rows] = parseCsv(sheet.csv);
+    const col = (name: string) => header.indexOf(name);
+    for (const row of rows) {
+      Object.assign(row, {
+        [col('correct')]: 'y',
+        [col('one_answer')]: 'y',
+        [col('fun')]: '4',
+        [col('difficulty')]: 'M',
+        [col('fits')]: 'y',
+        [col('verdict')]: 'keep',
+      });
+    }
+    const report = computeReport({
+      candidatesFile,
+      key: sheet.key,
+      ratings: parseRatingsCsv(toCsv([header, ...rows]), sheet.key),
+    });
+    // 2 of 2 rated kept, so about 4 of 4 delivered: $0.40 / 4, not $0.40 / 2.
+    expect(report.arms[0].costPerKeptUsd).toBeCloseTo(0.1);
+  });
+
+  it('samples rated questions per arm and theme, stably, and keeps anchors', () => {
+    const make = (group: string, themeId: string | null, n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        id: `${group}-${themeId ?? 'anchor'}-${i + 1}`,
+        group,
+        themeId,
+        theme: themeId ?? '',
+        question: makeQuestion(`${group} ${themeId} ${i}`),
+        guardian: null,
+      })) as Candidate[];
+    const all = [...make('A', 't1', 15), ...make('C', 't1', 15), ...make('library', null, 2)];
+    const sample = sampleRated(all, 4, 42);
+    expect(sample.filter((c) => c.group === 'A')).toHaveLength(4);
+    expect(sample.filter((c) => c.group === 'C')).toHaveLength(4);
+    expect(sample.filter((c) => c.group === 'library')).toHaveLength(2);
+    expect(sampleRated(all, 4, 42).map((c) => c.id)).toEqual(sample.map((c) => c.id));
+    expect(sampleRated(all, undefined, 42)).toHaveLength(all.length);
   });
 
   it('judge v3 carries the US content test and keeps the v2 calibration', () => {

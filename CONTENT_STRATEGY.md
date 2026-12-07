@@ -1,8 +1,8 @@
 # Modern Trivia: Content Strategy
 
-> **Status:** Draft v2.1 (2026-11-22): draft v2 (2026-11-15) plus the owner's audience amendment (STE-304). Proposed to replace v1. It is not yet approved as a whole; the audience amendment in sections 1 and 4 is the owner's decision.
+> **Status:** v2.2 (2026-12-07). The owner approved sections 1, 2, 3 (as a starting point), 4, 5 and 7, which replace v1. Sections 6 and 8 describe target behaviour that is not built and still need the owner decisions in section 10.
 > **Owner:** Product owner. Changes need owner approval because they steer generation, the quality checks and question selection.
-> **Read with:** `docs/guides/trivia_quality_rubric.md` (how questions are rated) and `docs/guides/question_eval.md` (how generation is evaluated against this strategy).
+> **Read with:** `docs/guides/trivia_quality_rubric.md` (how questions are rated), `docs/guides/library-review-guide.md` (the owner's review standards, from the first library review) and `docs/guides/question_eval.md` (how generation is evaluated against this strategy).
 > **Code that reads this file:** `server/lib/guardian.ts` (`STRATEGY_PILLAR_TARGETS`) and `server/lib/coverage-benchmark.ts`. If you change a pillar name or a target share, change the code in the same PR.
 
 ---
@@ -125,16 +125,29 @@ Each pillar has a **job** in the game, not only an audience. The shares stay at 
 - Clue in regional facts so players from elsewhere can still work them out.
 - Slang works only when it is widely known. Hyper-local slang is too narrow (eval round 2).
 
-### Themes on demand
+### Pillars are for the default mix, not for themes
 
-When a host picks a theme (STE-167), the theme questions sit outside the pillar mix and the Canadian share but follow every other rule here, including difficulty bands, workable hints and sourcing.
+The pillars balance a game made without a theme, and keep the library in proportion. When someone picks a theme (a host's on-demand round, STE-167, or the owner generating in staging), the theme decides what the questions are about:
 
-The eval rounds showed that the theme itself is a big driver of question quality:
+- **No pillar is chosen when generating for a theme.** Each question is tagged afterwards with the pillar it fits best (a 90s sitcom question is TimeCapsule), so it can still be used in default games.
+- **Does not apply to themes:** the pillar shares and the 20% Canadian share.
+- **Still applies to themes:** everything else, including the audience and the US content test (section 1), the design principles (section 2), difficulty (section 3), the writing rules (section 5) and sourcing (section 7).
 
-- **Narrow themes** (a single local scene, hyper-local slang) run out of well-known facts fast. That leads to hard, unverifiable and repeated questions.
-- **Academic themes** (science topics such as volcanoes) drift into textbook definitions. Steer them toward famous events, places and people.
+### What makes a good trivia theme
 
-How generation should handle these (widen the theme, or use more related-category questions) is being tested in eval round 3.
+The theme drives question quality more than anything else the eval rounds tested. Narrow themes ran out of well-known facts and produced hard, unverifiable and repeated questions. Academic themes drifted into textbook questions at every batch size (rounds 3 and 5). A good theme is:
+
+1. **Deep enough:** at least 15 facts a mixed room half-knows. "TV shows" is too broad to plan well; a single local band runs out after a few questions.
+2. **Fan-facing, not academic:** about moments, people, places, quotes and stories, not classifications, mechanisms or exact dates. "Dinosaurs" works better as "Dinosaurs in movies, museums and the news".
+3. **Shared:** people of several ages and backgrounds have a way in, and it passes the US content test.
+4. **Bounded where that helps:** an era, a region or a format makes a broad topic plannable. "90s sitcoms", "TV theme songs", "Canadian TV classics".
+
+**How generation uses this.** Before writing, the generator turns the requested topic into a good theme:
+
+1. **Sharpen.** For a broad or academic topic, propose 3 to 5 sharper themes that meet the four tests, each with a one-line reason. In staging the owner picks one; in an on-demand round the generator picks the best one itself.
+2. **Break down.** Split the chosen theme into distinct, fan-friendly subtopics, each with a hook (why a room would enjoy it), and write one question per subtopic. Planning each subtopic once also prevents duplicates within a batch.
+
+The sharpened theme is shown to whoever asked for it, so they can see what the round is about.
 
 ---
 
@@ -151,6 +164,8 @@ Players type their answers and fuzzy matching marks them, so the answer must sui
 3. **No contested facts:** no disputed "firsts", no "largest" when the measure is unclear, and no counts that change over time unless the question states the date.
 4. **List accepted alternatives** (`acceptableAnswers`) whenever a fair player could type something else: surnames, common short forms and translations.
 5. **No trick or "not a…" answers** unless the question openly sets up a trick.
+6. **Reword rather than widen.** If a question needs several different accepted answers to be fair, rewrite it so it has one.
+7. **The answer is not in the question,** including a nickname or an accepted answer.
 
 ### Question rules
 
@@ -161,6 +176,15 @@ Players type their answers and fuzzy matching marks them, so the answer must sui
 5. **Length:** usually 12–30 words. Short enough to read aloud in one breath, long enough to carry a hint.
 6. **Neutral wording:** no "best" or "greatest" opinions. Write gender-neutral and inclusive, and don't punch down.
 7. **Canadian spelling and units first:** colour, centre, metric. Give imperial units in brackets if helpful.
+8. **Lead with a clue players can reason from,** then ask. Keep the common wrong guess possible: "According to the U.S. Geological Survey, what is the longest river in the United States?" works because most players guess the Mississippi.
+9. **Pin down the one answer with a real detail:** the character, role, year or the first time something happened. "Which Canadian actor plays Ricky on Trailer Park Boys?", not "Which Canadian actor is known for Trailer Park Boys?"
+10. **No vague asks** such as "What did All in the Family famously tackle?" or "What connection does the Olympic rings symbol represent?"
+11. **No textbook questions:** no classifications ("What type of dinosaur was Triceratops?") and no exact dates unless the date itself is famous ("When were the ancient Olympic Games first recorded?" fails; "In what year did the Berlin Wall fall?" passes).
+12. **Records, "firsts" and "current" facts carry a year** ("In 2024, who…"). Without one they go out of date. Say "first" only for a real first.
+
+### Duplicates
+
+Two questions are duplicates when knowing one answer gives away the other, in either direction, including rewordings and reversed pairs: "Who holds the record for the most Olympic gold medals?" duplicates "Michael Phelps holds what Olympic record?" A batch must not contain duplicates of itself or of the library.
 
 ### Explanation (the reveal)
 
@@ -196,7 +220,7 @@ Right now a wrong answer loses points (−1 to −3) and a pass costs nothing. T
 
 ## 7. Sources and accuracy
 
-1. **Stable facts:** one approved Wikipedia article is enough proof, per the owner's decision in STE-303. The proof must be a passage quoted word for word, which the eval's evidence check confirms (`docs/guides/question_eval.md`, round 2: it passed 0 of 7 wrong answers). A question with no quotable support is held for review, never passed.
+1. **Stable facts:** one approved Wikipedia article is enough proof, per the owner's decision in STE-303. The proof must be a passage quoted word for word, which the correctness check confirms (`docs/guides/question_evidence.md`). It runs on every question generated in admin staging (STE-308); in eval rounds 2 and 3 it passed 0 of 17 wrong answers. A question with no quotable support is held for review, never passed.
 2. **Time-sensitive, disputed or "current" claims** (records, officeholders, "largest", recent events) need a first-party or specialist source as well. If none is available, leave the question out.
 3. A fact that depends on time stores its `asOf` date and an expiry.
 4. Any conflict between sources holds the question back. Rewrite it with the date stated, or leave it out.
@@ -266,12 +290,40 @@ The owner plays the game too. Reports, dashboards and admin screens never show a
 | Sources        | Two independent sources; Wikipedia counts as one at most     | One approved Wikipedia article with a quoted passage for stable facts (STE-303)                    |
 | Themes         | Outside the pillar mix                                       | Also outside the Canadian share; narrow and academic themes flagged                                |
 
+**v2.2 (owner approval, 2026-12-07):**
+
+| Area                | v2.1                                                     | v2.2                                                                                                       |
+| ------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Status              | Draft                                                    | Sections 1, 2, 3 (as a starting point), 4, 5 and 7 approved                                                |
+| Themes              | Outside the pillar mix; handling to be tested in round 3 | No pillar chosen when generating for a theme; questions tagged with a pillar afterwards                    |
+| Theme quality       | (Not covered)                                            | What makes a good trivia theme, and how the generator sharpens a topic and breaks it into subtopics        |
+| Writing rules       | Answer and question rules                                | Adds the owner's review standards: clue first, pin one answer, no vague or textbook asks, years on records |
+| Duplicates          | Repeat protection for players only                       | Defined, including reversed pairs; no duplicates within a batch or against the library                     |
+| Sources             | The eval's evidence check                                | The correctness check runs in admin staging (STE-308)                                                      |
+| Strategy in the app | Pillar names and shares only                             | Section 11: the generator's instructions carry the approved sections                                       |
+
 ## 10. Open decisions for the owner
 
-1. Approve or retune the difficulty bands in section 3.
-2. Approve storing per-answer results (needs a migration).
-3. Approve the turn shape (1 Easy, 2 Medium, 1 Hard) for question selection.
-4. Decide how passing should work (section 6).
-5. Confirm the FreshPrints window (12–24 months).
-6. Approve draft v2.1 as a whole. The audience amendment is decided; the rest of v2 is still a proposal.
-7. After eval round 3: decide how generation handles narrow and academic player themes.
+1. Approve storing per-answer results (needs a migration), so the difficulty bands in section 3 can be checked against real play.
+2. Approve the turn shape (1 Easy, 2 Medium, 1 Hard) for question selection.
+3. Decide how passing should work (section 6).
+4. Confirm the FreshPrints window (12–24 months).
+
+Decided in v2.2: the strategy as a whole (sections 1, 2, 3 as a starting point, 4, 5 and 7), and how generation handles narrow and academic themes (section 4).
+
+---
+
+## 11. How the strategy reaches generation
+
+This strategy only shapes questions if the generator is told it. Until v2.2, Guardian (`server/lib/guardian.ts`) received a pillar's name and nothing else from this file: no audience, no Canadian share, no US content test and no writing rules.
+
+The generator's instructions must carry:
+
+1. The audience and the US content test (section 1).
+2. The design principles, in rank order (section 2).
+3. For default generation, the job of the pillar being generated (section 4). For a theme, the sharpened theme and its subtopics instead (section 4).
+4. The writing rules and the duplicate definition (section 5).
+
+**Not yet enforced:** about one Canadian question in five per pillar (section 1). Nothing measures or steers this today.
+
+When a section changes, update the generator's instructions in the same PR, and check the change with an eval round (`docs/guides/question_eval.md`) before it ships.
