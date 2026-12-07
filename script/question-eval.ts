@@ -70,6 +70,7 @@ import {
   priceForModel,
   renderReportMarkdown,
   runGeneration,
+  sampleRated,
   seedFromString,
   type ArmOutput,
   type BlindKeyEntry,
@@ -106,6 +107,11 @@ interface EvalConfig {
   verifyModel?: string;
   /** Simulated games per theme and arm (default 1). Only game 1 is rated by the owner. */
   gamesPerTheme?: number;
+  /**
+   * Rate a seeded random sample of this many questions per arm and theme instead of all of them
+   * (for rounds that generate staging-sized batches).
+   */
+  ratedPerThemePerArm?: number;
   /** Arms for this round; round 1 configs omit it (A and B). */
   arms?: ArmSpec[];
   themes: EvalTheme[];
@@ -514,6 +520,11 @@ async function commandGenerate(
     `Requested: ${perGame * plannedGames} generated (${perGame} rated from game 1) + ${anchors.length} anchors`
   );
   console.log(`Arms: ${arms.map((a) => a.label).join(' | ')}`);
+  if (config.ratedPerThemePerArm) {
+    console.log(
+      `Owner rates ${config.ratedPerThemePerArm} sampled questions per arm and theme (${config.ratedPerThemePerArm * config.themes.length * arms.length} total)`
+    );
+  }
   console.log(`Generation model: ${config.generationModel} | spend cap: $${maxUsd.toFixed(2)}`);
   if (flags.get('dry-run')) {
     console.log('Dry run: no requests made.');
@@ -564,7 +575,7 @@ async function commandGenerate(
     );
     const merged = mergeRetriedGeneration(previous, retried);
     // Same seed as the original run, so the sheet is reproducible from the run ID.
-    const sheet = buildBlindSheet(ratedCandidates(merged.candidates), seedFromString(merged.runId));
+    const sheet = buildBlindSheet(ratedCandidates(merged), seedFromString(merged.runId));
     await writePrivate(path.join(runDir, 'candidates.json'), JSON.stringify(merged, null, 2));
     await writePrivate(path.join(runDir, 'key.json'), JSON.stringify(sheet.key, null, 2));
     await writePrivate(path.join(runDir, 'review-sheet.csv'), sheet.csv);
@@ -598,6 +609,7 @@ async function commandGenerate(
     generationModel: config.generationModel,
     questionsPerThemePerArm: count,
     ...(games > 1 ? { gamesPerTheme: games } : {}),
+    ...(config.ratedPerThemePerArm ? { ratedPerThemePerArm: config.ratedPerThemePerArm } : {}),
     ...(themeBriefs.size > 0 ? { themeBriefs: Object.fromEntries(themeBriefs) } : {}),
     arms,
     themes: config.themes,
@@ -605,7 +617,7 @@ async function commandGenerate(
     stats: generated.stats,
     grounding: generated.grounding,
   };
-  const sheet = buildBlindSheet(ratedCandidates(candidatesFile.candidates), seedFromString(runId));
+  const sheet = buildBlindSheet(ratedCandidates(candidatesFile), seedFromString(runId));
   await writePrivate(path.join(runDir, 'candidates.json'), JSON.stringify(candidatesFile, null, 2));
   await writePrivate(path.join(runDir, 'key.json'), JSON.stringify(sheet.key, null, 2));
   await writePrivate(path.join(runDir, 'review-sheet.csv'), sheet.csv);
@@ -823,9 +835,13 @@ async function commandScore(flags: Map<string, string | true>): Promise<void> {
   console.log(`Report: ${path.join(runDir, 'report.md')}`);
 }
 
-/** Only game 1 (and the anchors) go on the owner's blind sheet. */
-function ratedCandidates(candidates: Candidate[]): Candidate[] {
-  return candidates.filter((c) => (c.game ?? 1) === 1);
+/**
+ * Only game 1 (and the anchors) go on the owner's blind sheet, sampled per arm and theme when the
+ * run sets ratedPerThemePerArm. The sample is seeded by the run ID, so a retry keeps it stable.
+ */
+function ratedCandidates(file: CandidatesFile): Candidate[] {
+  const gameOne = file.candidates.filter((c) => (c.game ?? 1) === 1);
+  return sampleRated(gameOne, file.ratedPerThemePerArm, seedFromString(file.runId));
 }
 
 /**

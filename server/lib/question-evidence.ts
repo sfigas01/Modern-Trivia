@@ -533,7 +533,15 @@ export interface WikipediaClientOptions {
   minIntervalMs?: number;
   maxAttempts?: number;
   sleep?: (ms: number) => Promise<void>;
+  /**
+   * Wikimedia personal access token (STE-325). Defaults to `WIKIMEDIA_ACCESS_TOKEN`. When set, it
+   * is sent as `Authorization: Bearer` to en.wikipedia.org only. Without it, Wikipedia treats cloud
+   * servers as anonymous traffic and throttles them hard. Never log it.
+   */
+  accessToken?: string;
 }
+
+const WIKIPEDIA_HOST = new URL(WIKIPEDIA_API).host;
 
 /**
  * A small MediaWiki client. Requests are spaced out, and 429/5xx responses are retried with
@@ -544,10 +552,16 @@ export function createWikipediaClient(options: WikipediaClientOptions = {}) {
   const sleep = options.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
   const minInterval = options.minIntervalMs ?? 300;
   const maxAttempts = options.maxAttempts ?? 5;
-  const headers = {
+  const baseHeaders: Record<string, string> = {
     'User-Agent': options.userAgent ?? WIKIPEDIA_USER_AGENT,
     Accept: 'application/json',
   };
+  const accessToken = (options.accessToken ?? process.env.WIKIMEDIA_ACCESS_TOKEN ?? '').trim();
+  // The token goes only to en.wikipedia.org, never to any other host.
+  const headersFor = (url: string): Record<string, string> =>
+    accessToken && new URL(url).host === WIKIPEDIA_HOST
+      ? { ...baseHeaders, Authorization: `Bearer ${accessToken}` }
+      : baseHeaders;
   let queue: Promise<void> = Promise.resolve();
   let lastRequestAt = 0;
 
@@ -564,7 +578,7 @@ export function createWikipediaClient(options: WikipediaClientOptions = {}) {
   async function getJson(url: string): Promise<unknown> {
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       await spaced();
-      const response = await doFetch(url, { headers });
+      const response = await doFetch(url, { headers: headersFor(url) });
       if (response.status === 429 || response.status >= 500) {
         const retryAfter = Number(response.headers.get('retry-after'));
         await sleep(
