@@ -214,6 +214,36 @@ The owner rates a seeded random sample of 4 questions per arm and theme (48 item
 
 **Harness gap found:** all three arms covered the same themes on one sheet, so the owner saw some facts once per arm and read them as duplicates. Future sheets that compare arms on the same themes must say so on the page, or use different themes per arm.
 
+## Round 6: content strategy in Guardian (STE-309)
+
+Round 5 showed batch size is not why staging questions are niche and academic. Guardian's prompt carried only the pillar's name from `CONTENT_STRATEGY.md`, and its planner forced angles such as "when", "record" and "connection" onto every batch. STE-309 adds an opt-in strategy mode (`options.strategy` in `server/lib/guardian.ts`):
+
+- The prompts carry content strategy v2.2 (`server/lib/content-strategy-prompt.ts`): the audience and US content test, the design principles, the writing rules and the duplicate definition.
+- A theme breakdown replaces the angle grid: fan-facing subtopics, each with a hook, one question per subtopic.
+- In theme mode no pillar is targeted; each question is tagged with its best-fit pillar.
+- The fact-check prompt uses the v2 audience rules and a 24-month FreshPrints window.
+
+Round 6 (`--config test/fixtures/question-eval/round-6.json`) uses round 5's four themes so the results compare:
+
+| Arm   | What it is                                                       |
+| ----- | ---------------------------------------------------------------- |
+| **A** | Guardian as staging runs it today: one call of 15.               |
+| **S** | Guardian in strategy mode (`strategy: "theme"`): one call of 15. |
+
+The owner rates a seeded random sample of 6 questions per arm and theme (48 items). Both arms cover the same themes, so the rating sheet says at the top that a fact may appear once per arm and is not a duplicate (round 5's harness gap). Order: `generate` → `rating-page` → owner rates → `import-ratings` → `verify` → `score`. An agent hand-reads every generated question for repeats within a batch, volatile records with no year and multi-part answers, and reports only counts.
+
+**Known gap:** like round 5, there is no database, so the 30 topic examples staging passes are not tested.
+
+### Round 6 decision rules (fixed before any results)
+
+1. **Ship.** If S's owner keep rate beats A's by at least **15 points**, staging generation switches to strategy mode (a follow-up PR).
+2. **Knowable.** S's "owner knew the answer" rate must be no lower than A's. A strategy that keeps more but asks things nobody knows has not fixed niche questions.
+3. **Writing rules (hand-read, all 60 S questions).** No more than 1 volatile record or "current" fact without a year, no multi-part or list answers, and at most 1 repeated fact per 15-question batch.
+4. **Correctness.** From `verify` on the rated sample: S's fail count is no higher than A's plus 1.
+5. **Inconclusive.** If S beats A by less than 15 points but passes rules 2–4, do not ship. Rate a second sample before deciding.
+
+Record the outcome of each rule in STE-309.
+
 ## Code
 
 | File                                                 | Purpose                                                                                                  |
@@ -226,6 +256,8 @@ The owner rates a seeded random sample of 4 questions per arm and theme (48 item
 | `test/fixtures/question-eval/round-3.json`           | Round 3: arms A and T (theme brief + repeat filter), 8 owner-chosen themes, 3 games per theme            |
 | `test/fixtures/question-eval/round-4.json`           | Round 4 (STE-305): arms A and H (Guardian with date, with and without theme history), round 3 themes     |
 | `test/fixtures/question-eval/round-5.json`           | Round 5: batch size (one call of 15, calls of 5, calls of 2), 4 owner-chosen themes                      |
+| `test/fixtures/question-eval/round-6.json`           | Round 6 (STE-309): Guardian as is vs. content strategy mode, round 5 themes                              |
+| `server/lib/content-strategy-prompt.ts`              | Content strategy v2.2 as generator instructions; its test keeps it in step with `CONTENT_STRATEGY.md`    |
 | `server/lib/trivia-style-guide.ts`                   | Writer style guide v2 and judge calibration v2, written from round 1 owner notes                         |
 | `script/question-eval-rating-page.html`              | Owner rating page template (no data; `rating-page` fills it per run)                                     |
 | [trivia_quality_rubric.md](trivia_quality_rubric.md) | The definition of a good question                                                                        |

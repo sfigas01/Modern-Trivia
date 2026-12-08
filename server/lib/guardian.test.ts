@@ -26,7 +26,9 @@ import {
   computeStrategyQuotas,
   fallbackCoveragePlan,
   generateQuestions,
+  parseThemeBreakdown,
   STRATEGY_PILLAR_TARGETS,
+  strategyScopeOf,
 } from './guardian';
 
 function passingFactCheck(ids: string[]): FactCheckReport {
@@ -463,5 +465,142 @@ describe('computeStrategyQuotas', () => {
         expect(Object.keys(STRATEGY_PILLAR_TARGETS)).toContain(quota.pillar);
       }
     }
+  });
+});
+
+describe('generateQuestions — content strategy mode (STE-309)', () => {
+  function breakdownResponse(subtopics: { subtopic: string; hook: string }[]) {
+    return { choices: [{ message: { content: JSON.stringify({ subtopics }) } }] };
+  }
+
+  function themedGeneration(items: Array<{ id: string; pillar: string }>) {
+    const response = generationResponse(
+      items.map((i) => ({ id: i.id, question: `Question ${i.id}?`, answer: `Answer ${i.id}` }))
+    );
+    const parsed = JSON.parse(response.choices[0].message.content) as {
+      questions: Array<Record<string, unknown>>;
+    };
+    parsed.questions.forEach((q, i) => (q.pillar = items[i].pillar));
+    return { choices: [{ message: { content: JSON.stringify(parsed) } }] };
+  }
+
+  it('leaves the original prompts in place when strategy is off', async () => {
+    mockCreate
+      .mockResolvedValueOnce(coveragePlanResponse([{ subtopic: 'Gretzky', angle: 'record' }]))
+      .mockResolvedValueOnce(generationResponse([{ id: 'q1', question: 'Q?', answer: 'A' }]));
+    mockBatchFactCheck.mockResolvedValue(passingFactCheck(['q1']));
+
+    const result = await generateQuestions('Hockey', 1, 'GlobalEh', []);
+
+    const generationPrompt = mockCreate.mock.calls[1][0].messages[1].content as string;
+    expect(generationPrompt).not.toContain('content strategy');
+    expect(mockBatchFactCheck.mock.calls[0][1]).toEqual({ strategy: false });
+    expect(result[0].aiAnalysis.promptVersion).toBe('guardian-v1');
+  });
+
+  it('theme mode plans subtopics instead of angles and carries the strategy', async () => {
+    mockCreate
+      .mockResolvedValueOnce(
+        breakdownResponse([
+          { subtopic: 'Friends', hook: 'Everyone has seen it' },
+          { subtopic: 'Seinfeld', hook: 'Endlessly quoted' },
+        ])
+      )
+      .mockResolvedValueOnce(
+        themedGeneration([
+          { id: 'q1', pillar: 'TimeCapsule' },
+          { id: 'q2', pillar: 'NotAPillar' },
+        ])
+      );
+    mockBatchFactCheck.mockResolvedValue(passingFactCheck(['q1', 'q2']));
+
+    const result = await generateQuestions('90s sitcoms', 2, 'GlobalEh', [], {
+      strategy: 'theme',
+    });
+
+    const planPrompt = mockCreate.mock.calls[0][0].messages[1].content as string;
+    expect(planPrompt).toContain('Plan a trivia batch for the theme "90s sitcoms"');
+    expect(planPrompt).toContain('Fan-facing, not academic:');
+    expect(planPrompt).not.toContain('who, what, when, where, record');
+
+    const generationPrompt = mockCreate.mock.calls[1][0].messages[1].content as string;
+    expect(generationPrompt).toContain('for the theme "90s sitcoms"');
+    expect(generationPrompt).toContain('Friends — hook: Everyone has seen it');
+    expect(generationPrompt).toContain('content strategy (strategy-v2.2)');
+    expect(generationPrompt).toContain('The US content test');
+    expect(generationPrompt).toContain('No textbook questions:');
+    expect(generationPrompt).toContain('There is no pillar or Canadian share to fill');
+    expect(generationPrompt).not.toContain('for the "GlobalEh" pillar');
+
+    expect(mockBatchFactCheck.mock.calls[0][1]).toEqual({ strategy: true });
+    // The model's best-fit pillar is kept; an invalid one falls back to the pillar argument.
+    expect(result.map((q) => q.pillar)).toEqual(['TimeCapsule', 'GlobalEh']);
+    expect(result[0].aiAnalysis).toMatchObject({
+      promptVersion: 'strategy-v2.2',
+      subtopic: 'Friends',
+    });
+  });
+
+  it('pillar mode gives the pillar its job and keeps the pillar fixed', async () => {
+    mockCreate
+      .mockResolvedValueOnce(breakdownResponse([{ subtopic: 'Pokémon', hook: 'Nostalgia' }]))
+      .mockResolvedValueOnce(themedGeneration([{ id: 'q1', pillar: 'FreshPrints' }]));
+    mockBatchFactCheck.mockResolvedValue(passingFactCheck(['q1']));
+
+    const result = await generateQuestions('90s kids', 1, 'TimeCapsule', [], {
+      strategy: 'pillar',
+    });
+
+    const planPrompt = mockCreate.mock.calls[0][0].messages[1].content as string;
+    expect(planPrompt).toContain(
+      'Every subtopic must fit this pillar. TimeCapsule: shared memories'
+    );
+    const generationPrompt = mockCreate.mock.calls[1][0].messages[1].content as string;
+    expect(generationPrompt).toContain('for the "TimeCapsule" pillar');
+    expect(generationPrompt).toContain('pillar TimeCapsule: shared memories');
+    expect(result[0].pillar).toBe('TimeCapsule');
+  });
+
+  it('writes without a plan when the breakdown fails', async () => {
+    mockCreate
+      .mockRejectedValueOnce(new Error('planner down'))
+      .mockResolvedValueOnce(themedGeneration([{ id: 'q1', pillar: 'GlobalEh' }]));
+    mockBatchFactCheck.mockResolvedValue(passingFactCheck(['q1']));
+
+    const result = await generateQuestions('Olympics', 1, 'GlobalEh', [], { strategy: 'theme' });
+
+    const generationPrompt = mockCreate.mock.calls[1][0].messages[1].content as string;
+    expect(generationPrompt).toContain('Choose 1 distinct, fan-friendly subtopics yourself');
+    expect(result).toHaveLength(1);
+    expect(result[0].aiAnalysis.subtopic).toBeUndefined();
+  });
+});
+
+describe('parseThemeBreakdown', () => {
+  it('drops blank and repeated subtopics and caps at the count', () => {
+    const content = JSON.stringify({
+      subtopics: [
+        { subtopic: 'Friends', hook: 'a' },
+        { subtopic: ' friends ', hook: 'dup' },
+        { subtopic: '', hook: 'blank' },
+        { subtopic: 'Seinfeld' },
+        { subtopic: 'Frasier', hook: 'c' },
+      ],
+    });
+    expect(parseThemeBreakdown(content, 2)).toEqual([
+      { subtopic: 'Friends', hook: 'a' },
+      { subtopic: 'Seinfeld', hook: '' },
+    ]);
+    expect(parseThemeBreakdown('not json', 3)).toEqual([]);
+  });
+});
+
+describe('strategyScopeOf', () => {
+  it('maps options to a scope', () => {
+    expect(strategyScopeOf(undefined, 'GlobalEh')).toBeNull();
+    expect(strategyScopeOf('pillar', 'GlobalEh')).toEqual({ kind: 'pillar', pillar: 'GlobalEh' });
+    // A non-strategy pillar (e.g. "Mixed") can't carry a pillar job, so it is treated as a theme.
+    expect(strategyScopeOf('pillar', 'Mixed')).toEqual({ kind: 'theme' });
+    expect(strategyScopeOf('theme', 'GlobalEh')).toEqual({ kind: 'theme' });
   });
 });

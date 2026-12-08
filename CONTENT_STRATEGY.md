@@ -3,7 +3,7 @@
 > **Status:** v2.2 (2026-12-07). The owner approved sections 1, 2, 3 (as a starting point), 4, 5 and 7, which replace v1. Sections 6 and 8 describe target behaviour that is not built and still need the owner decisions in section 10.
 > **Owner:** Product owner. Changes need owner approval because they steer generation, the quality checks and question selection.
 > **Read with:** `docs/guides/trivia_quality_rubric.md` (how questions are rated), `docs/guides/library-review-guide.md` (the owner's review standards, from the first library review) and `docs/guides/question_eval.md` (how generation is evaluated against this strategy).
-> **Code that reads this file:** `server/lib/guardian.ts` (`STRATEGY_PILLAR_TARGETS`) and `server/lib/coverage-benchmark.ts`. If you change a pillar name or a target share, change the code in the same PR.
+> **Code that reads this file:** `server/lib/content-strategy-prompt.ts` (sections 1, 2, 4 and 5 as generator instructions; its test fails when the numbered rules here and there differ), `server/lib/guardian.ts` (`STRATEGY_PILLAR_TARGETS`) and `server/lib/coverage-benchmark.ts`. If you change a rule, a pillar name or a target share, change the code in the same PR.
 
 ---
 
@@ -325,5 +325,7 @@ The generator's instructions must carry:
 4. The writing rules and the duplicate definition (section 5).
 
 **Not yet enforced:** about one Canadian question in five per pillar (section 1). Nothing measures or steers this today.
+
+**Where this lives (STE-309):** `server/lib/content-strategy-prompt.ts` holds items 1 to 4, numbered as in this file. Guardian uses it when called with `options.strategy`, which also replaces the old angle planner with the theme breakdown and records each question's `promptVersion`. `content-strategy-prompt.test.ts` fails when a numbered rule here and in that module differ. Strategy mode is off in production until eval round 6 shows it works.
 
 When a section changes, update the generator's instructions in the same PR, and check the change with an eval round (`docs/guides/question_eval.md`) before it ships.

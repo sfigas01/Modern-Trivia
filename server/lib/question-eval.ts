@@ -40,6 +40,11 @@ export interface ArmSpec {
   /** Optional style guide passed to Guardian (see trivia-style-guide.ts). */
   styleGuide?: 'v2';
   /**
+   * "guardian" only: Guardian's content strategy mode (STE-309). "theme" plans fan-facing
+   * subtopics and tags each question with its best-fit pillar; "pillar" keeps the theme's pillar.
+   */
+  strategy?: 'pillar' | 'theme';
+  /**
    * "guardian" only: pass this arm's earlier games for the theme as existingExamples, as the
    * staging route passes a topic's DB questions (STE-305).
    */
