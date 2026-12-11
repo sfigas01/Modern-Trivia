@@ -24,7 +24,7 @@ function getOpenAI(): OpenAI {
   return _openai;
 }
 
-/** Which instructions wrote a question: Guardian's original prompt, or content strategy v2.2. */
+/** Which instructions wrote a question: Guardian's original prompt, or the content strategy (CONTENT_STRATEGY_VERSION). */
 export type GuardianPromptVersion = 'guardian-v1' | typeof CONTENT_STRATEGY_VERSION;
 
 export interface QuestionAiAnalysis {
@@ -251,7 +251,7 @@ function buildSubtopicPlanBlock(subtopics: ThemeSubtopic[], count: number): stri
     subtopics.length < count
       ? ` Then choose ${count - subtopics.length} more distinct subtopics yourself.`
       : '';
-  return `Plan — write exactly ONE question per subtopic below, in order, and use its hook in the question or explanation.${extra}\n${list}\n`;
+  return `Plan — write exactly ONE question per subtopic below, in order. Use its hook in the explanation (the reveal). Never copy the hook, or any remark about why the fact is fun, into the question: the question opens with a factual clue.${extra}\n${list}\n`;
 }
 
 // --- Strategy quotas (STE-249) ---
@@ -506,7 +506,7 @@ export interface GenerateQuestionsOptions {
    */
   now?: Date;
   /**
-   * Content strategy v2.2 (STE-309). "pillar": one pillar of the default mix (the pillar
+   * Content strategy (STE-309). "pillar": one pillar of the default mix (the pillar
    * argument must be a strategy pillar). "theme": a chosen theme; no pillar is targeted and each
    * question is tagged with its best-fit pillar, falling back to the pillar argument. Either way
    * the prompts carry the strategy (CONTENT_STRATEGY.md section 11), a theme breakdown replaces

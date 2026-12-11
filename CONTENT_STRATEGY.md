@@ -1,6 +1,6 @@
 # Modern Trivia: Content Strategy
 
-> **Status:** v2.2 (2026-12-07). The owner approved sections 1, 2, 3 (as a starting point), 4, 5 and 7, which replace v1. Sections 6 and 8 describe target behaviour that is not built and still need the owner decisions in section 10.
+> **Status:** v2.3 (2026-12-11). v2.3 tightens three section 5 writing rules after eval round 6 (see the change table in section 9); it takes effect when the owner merges it. In v2.2 (2026-12-07) the owner approved sections 1, 2, 3 (as a starting point), 4, 5 and 7, which replace v1. Sections 6 and 8 describe target behaviour that is not built and still need the owner decisions in section 10.
 > **Owner:** Product owner. Changes need owner approval because they steer generation, the quality checks and question selection.
 > **Read with:** `docs/guides/trivia_quality_rubric.md` (how questions are rated), `docs/guides/library-review-guide.md` (the owner's review standards, from the first library review) and `docs/guides/question_eval.md` (how generation is evaluated against this strategy).
 > **Code that reads this file:** `server/lib/content-strategy-prompt.ts` (sections 1, 2, 4 and 5 as generator instructions; its test fails when the numbered rules here and there differ), `server/lib/guardian.ts` (`STRATEGY_PILLAR_TARGETS`) and `server/lib/coverage-benchmark.ts`. If you change a rule, a pillar name or a target share, change the code in the same PR.
@@ -159,7 +159,7 @@ Each question must pass every rule. They feed the agent pipeline's checks.
 
 Players type their answers and fuzzy matching marks them, so the answer must suit typing.
 
-1. **One answer that is short to name:** a person, place, thing, title, word or a year/number with no rounding.
+1. **One answer that is short to name:** a person, place, thing, title, word or a year/number with no rounding. Never a list or a pair (two skaters, a duo's two names): ask for one of them.
 2. **No approximations:** no "roughly how fast" or "about how many".
 3. **No contested facts:** no disputed "firsts", no "largest" when the measure is unclear, and no counts that change over time unless the question states the date.
 4. **List accepted alternatives** (`acceptableAnswers`) whenever a fair player could type something else: surnames, common short forms and translations.
@@ -172,11 +172,11 @@ Players type their answers and fuzzy matching marks them, so the answer must sui
 1. **Clear premise:** the question's premise must be true, and the answer must be the kind of thing the question asks for. (This is the existing Guardian coherence check.)
 2. **Hint path at Medium and Hard:** include at least one hint a reasonable player can use. Examples: an era, a place, a link, or a pun or play on a name.
 3. **Not giveaway:** someone who knows nothing about the topic must not be able to work the answer out from the words alone.
-4. **Hook:** say why the fact is interesting, in the question or in the explanation.
+4. **Hook:** say why the fact is interesting, in the explanation. The question carries the clue, not commentary about the fact.
 5. **Length:** usually 12–30 words. Short enough to read aloud in one breath, long enough to carry a hint.
 6. **Neutral wording:** no "best" or "greatest" opinions. Write gender-neutral and inclusive, and don't punch down.
 7. **Canadian spelling and units first:** colour, centre, metric. Give imperial units in brackets if helpful.
-8. **Lead with a clue players can reason from,** then ask. Keep the common wrong guess possible: "According to the U.S. Geological Survey, what is the longest river in the United States?" works because most players guess the Mississippi.
+8. **Lead with a clue players can reason from,** then ask, in plain sentences a host can read aloud. The clue is a fact (an era, a place, a character), not a remark: no lead-in or label before a colon ("A gentle throwback:", "Everyone knows…") and no list of clues followed by a colon. Keep the common wrong guess possible: "According to the U.S. Geological Survey, what is the longest river in the United States?" works because most players guess the Mississippi.
 9. **Pin down the one answer with a real detail:** the character, role, year or the first time something happened. "Which Canadian actor plays Ricky on Trailer Park Boys?", not "Which Canadian actor is known for Trailer Park Boys?"
 10. **No vague asks** such as "What did All in the Family famously tackle?" or "What connection does the Olympic rings symbol represent?"
 11. **No textbook questions:** no classifications ("What type of dinosaur was Triceratops?") and no exact dates unless the date itself is famous ("When were the ancient Olympic Games first recorded?" fails; "In what year did the Berlin Wall fall?" passes).
@@ -301,6 +301,14 @@ The owner plays the game too. Reports, dashboards and admin screens never show a
 | Duplicates          | Repeat protection for players only                       | Defined, including reversed pairs; no duplicates within a batch or against the library                     |
 | Sources             | The eval's evidence check                                | The correctness check runs in admin staging (STE-308)                                                      |
 | Strategy in the app | Pillar names and shares only                             | Section 11: the generator's instructions carry the approved sections                                       |
+
+**v2.3 (2026-12-11, from eval round 6 owner ratings, STE-309):**
+
+| Area                         | v2.2                                       | v2.3                                                                                                |
+| ---------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| Answer rule 1                | One answer, never a sentence or list       | Also never a pair of names: ask for one of them                                                     |
+| Question rule 4 (Hook)       | Hook in the question or in the explanation | Hook in the explanation; the question carries the clue                                              |
+| Question rule 8 (clue first) | Lead with a clue, then ask                 | The clue is a fact in plain sentences: no commentary lead-in, label or list of clues before a colon |
 
 ## 10. Open decisions for the owner
 

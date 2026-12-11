@@ -78,6 +78,10 @@ describe('buildStrategyBlock', () => {
     expect(block).toContain('There is no pillar or Canadian share to fill');
     expect(block).toContain('12. Records, "firsts" and "current" facts carry a year');
     expect(block).toContain('reversed pairs');
+    // v2.3, from eval round 6: no commentary lead-ins, hooks go in the reveal, no paired answers.
+    expect(block).toContain('no lead-in or label before a colon');
+    expect(block).toContain('4. Hook: say why the fact is interesting, in the explanation.');
+    expect(block).toContain('a pair of names');
     expect(block).not.toContain('This batch is for the default game mix');
   });
 
@@ -95,5 +99,6 @@ describe('buildThemeBreakdownPrompt', () => {
     expect(prompt).toContain('"hook"');
     expect(prompt).toContain('1. Which dinosaur …?');
     expect(prompt).not.toContain('Every subtopic must fit this pillar');
+    expect(prompt).toContain('never as words in the question');
   });
 });
