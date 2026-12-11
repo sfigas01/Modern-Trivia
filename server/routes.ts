@@ -716,10 +716,12 @@ export async function registerRoutes(
       const pageLimit = Math.min(parseInt(limitParam as string, 10) || 50, 200);
       const pageOffset = parseInt(offsetParam as string, 10) || 0;
 
+      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
       const rows = await db
         .select()
         .from(questions)
-        .where(conditions.length > 0 ? and(...conditions) : undefined)
+        .where(whereClause)
         .orderBy(sql`${questions.createdAt} desc`)
         .limit(pageLimit)
         .offset(pageOffset);
@@ -728,6 +730,7 @@ export async function registerRoutes(
         db
           .select({ count: sql<number>`count(*)::int` })
           .from(questions)
+          .where(whereClause)
           .then((r) => r[0]?.count ?? 0),
         db.selectDistinct({ category: questions.category }).from(questions),
         db.selectDistinct({ pillar: questions.pillar }).from(questions),
