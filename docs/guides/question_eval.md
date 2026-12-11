@@ -244,6 +244,24 @@ The owner rates a seeded random sample of 6 questions per arm and theme (48 item
 
 Record the outcome of each rule in STE-309.
 
+**Outcome (2026-12-08):** not shipped. Rules 1, 2 and 4 passed: keep rate 58% against 42%, owner knew the answer 88% against 54%, evidence fails 2 against 5. Rule 3 failed on one answer that named two people. The owner also flagged 5 strategy-mode questions for opening with commentary before a colon ("A gentle throwback:", a list of three clues). The theme breakdown's hooks were leaking into question text. Details: STE-309.
+
+## Round 7: the v2.3 fix for strategy mode (STE-309)
+
+Content strategy v2.3 changes three writing rules: the hook goes in the explanation, the question opens with a factual clue (no commentary lead-in, label or list of clues before a colon), and an answer is never a pair of names. The theme breakdown and Guardian's plan block say the hook is for the reveal only.
+
+Round 7 (`--config test/fixtures/question-eval/round-7.json`) runs strategy mode alone on round 6's four themes, one call of 15 each. The owner rates 6 per theme (24 items). Results are compared with round 6's owner ratings of arm A (Guardian as staging runs it today) and arm S (strategy v2.2). An agent hand-reads all 60 questions for lead-ins, repeats, volatile facts without a year and multi-part answers, and reports only counts.
+
+### Round 7 decision rules (fixed before any results)
+
+1. **Lead-ins gone.** The hand-read finds no question that opens with commentary or a label before a colon, or a list of clues before a colon. The owner flags question structure on at most 1 of 24 (round 6 S: 5).
+2. **Writing rules (hand-read, all 60).** No more than 1 volatile record or "current" fact without a year, no multi-part or list answers, and at most 1 repeated fact per 15-question batch.
+3. **Still better than today.** Owner keep rate at least 15 points above round 6 A (42%), so at least 14 of 24. Owner knew the answer on at least 13 of 24 (round 6 A: 54%).
+4. **Correctness.** `verify` fails on at most 3 of the 24 rated (round 6: A 5, S 2).
+5. **Ship** if rules 1–4 all pass: a follow-up PR switches staging generation to strategy mode. If only rule 3 fails by 1 or 2 questions, rate a second sample before deciding. Otherwise, fix and rerun.
+
+This round compares against another day's ratings, not a blind side-by-side, so read rule 3 as a floor rather than a precise measure.
+
 ## Code
 
 | File                                                 | Purpose                                                                                                  |
@@ -257,6 +275,7 @@ Record the outcome of each rule in STE-309.
 | `test/fixtures/question-eval/round-4.json`           | Round 4 (STE-305): arms A and H (Guardian with date, with and without theme history), round 3 themes     |
 | `test/fixtures/question-eval/round-5.json`           | Round 5: batch size (one call of 15, calls of 5, calls of 2), 4 owner-chosen themes                      |
 | `test/fixtures/question-eval/round-6.json`           | Round 6 (STE-309): Guardian as is vs. content strategy mode, round 5 themes                              |
+| `test/fixtures/question-eval/round-7.json`           | Round 7 (STE-309): content strategy v2.3 mode alone, round 5 themes                                      |
 | `server/lib/content-strategy-prompt.ts`              | Content strategy v2.2 as generator instructions; its test keeps it in step with `CONTENT_STRATEGY.md`    |
 | `server/lib/trivia-style-guide.ts`                   | Writer style guide v2 and judge calibration v2, written from round 1 owner notes                         |
 | `script/question-eval-rating-page.html`              | Owner rating page template (no data; `rating-page` fills it per run)                                     |
