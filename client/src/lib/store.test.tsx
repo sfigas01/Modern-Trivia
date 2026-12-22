@@ -397,6 +397,48 @@ describe('verifyAttempt', () => {
 // State machine tests
 // ---------------------------------------------------------------------------
 
+describe('question bank loading', () => {
+  let fetchMock: ReturnType<typeof createFetchMock>;
+
+  beforeEach(() => {
+    fetchMock = createFetchMock();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+  });
+
+  it.each(['/join', '/join/ABCD2', '/room/ABCD2'])('does not load it on %s', async (path) => {
+    window.history.replaceState(null, '', path);
+
+    renderHook(() => useGame(), { wrapper });
+    await act(async () => {});
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each(['/', '/host', '/admin/disputes'])('loads it on %s', async (path) => {
+    window.history.replaceState(null, '', path);
+
+    await renderGame();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads it when the player leaves a room for the home page', async () => {
+    window.history.replaceState(null, '', '/room/ABCD2');
+    const { result } = renderHook(() => useGame(), { wrapper });
+    await act(async () => {});
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    act(() => window.history.pushState(null, '', '/'));
+
+    await waitFor(() => expect(result.current.state.questions.length).toBeGreaterThan(0));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('GameProvider state machine', () => {
   beforeEach(() => {
     localStorage.clear();

@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { useLocation } from 'wouter';
 import { verifyAttempt, pointsFor, QUESTIONS_PER_TEAM_ROTATION } from '@shared/lib/answers';
 import type { Question } from '@shared/lib/answers';
 import { getGuestSeenIds, addGuestSeenIds } from './guest-seen';
@@ -11,13 +12,7 @@ export {
 } from '@shared/lib/answers';
 
 export type Phase =
-  | 'SETUP'
-  | 'QUESTION'
-  | 'VERIFYING'
-  | 'REVEAL'
-  | 'SCORE_UPDATE'
-  | 'ROUND_SCORE'
-  | 'GAME_OVER';
+  'SETUP' | 'QUESTION' | 'VERIFYING' | 'REVEAL' | 'SCORE_UPDATE' | 'ROUND_SCORE' | 'GAME_OVER';
 export type Verdict = 'CORRECT' | 'INCORRECT' | 'PASS' | 'PENDING';
 
 export interface Team {
@@ -89,6 +84,12 @@ interface GameContextType {
   deleteQuestion: (id: string) => Promise<void>;
 }
 
+// Players on the join and room pages get their questions from the room, so the
+// full question bank (a large download on a phone) is never used there.
+function usesQuestionBank(pathname: string): boolean {
+  return !/^\/(join|room)(\/|$)/.test(pathname);
+}
+
 const GameContext = createContext<GameContextType | undefined>(undefined);
 
 export function GameProvider({ children }: { children: React.ReactNode }) {
@@ -106,10 +107,17 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     isAuthenticated: false,
   });
 
+  const [pathname] = useLocation();
+  const needsQuestionBank = usesQuestionBank(pathname);
+
   // Load questions from the database API whenever we enter SETUP phase
-  // (initial mount AND after resetGame() brings us back to SETUP)
+  // (initial mount AND after resetGame() brings us back to SETUP), or when the
+  // player leaves the join/room pages for one that needs the bank.
   useEffect(() => {
-    if (state.phase !== 'SETUP') return;
+    if (state.phase !== 'SETUP' || state.questions.length > 0) return;
+    // Check the live URL too: Home forwards a scanned QR code (`/?code=`) to
+    // /join before this effect runs, while `pathname` still says `/`.
+    if (!needsQuestionBank || !usesQuestionBank(window.location.pathname)) return;
     async function loadQuestions() {
       try {
         const res = await fetch('/api/questions', { credentials: 'include' });
@@ -128,7 +136,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       }
     }
     loadQuestions();
-  }, [state.phase]);
+  }, [state.phase, needsQuestionBank]);
 
   // Record each guest-seen question the moment it's actually displayed, so an
   // abandoned game (one that never reaches GAME_OVER) still preserves

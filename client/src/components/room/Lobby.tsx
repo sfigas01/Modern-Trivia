@@ -1,15 +1,20 @@
+import { lazy, Suspense } from 'react';
 import { Link } from 'wouter';
 import { QRCodeSVG } from 'qrcode.react';
 import { Copy, DoorOpen, LogOut, Play } from 'lucide-react';
-import { MAX_PLAYERS } from '@shared/models/rooms';
 
 import { LeaveConfirmModal } from './LeaveConfirmModal';
 
 import { PlayerRoster } from './PlayerRoster';
-import { ThemedStartButton } from './ThemedStartButton';
 import { useLobby, type LobbyProps } from '@/hooks/use-lobby';
+import { MAX_PLAYERS } from '@/lib/room-code';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+
+// Only themed rooms need this, and it brings the Zod room schemas with it.
+const ThemedStartButton = lazy(() =>
+  import('./ThemedStartButton').then((m) => ({ default: m.ThemedStartButton }))
+);
 
 export type { LobbyProps };
 
@@ -116,7 +121,9 @@ export function Lobby(props: LobbyProps) {
       {isHost ? (
         <div className="space-y-3">
           {snapshot.theme ? (
-            <ThemedStartButton code={snapshot.code} theme={snapshot.theme} canStart={canStart} />
+            <Suspense fallback={null}>
+              <ThemedStartButton code={snapshot.code} theme={snapshot.theme} canStart={canStart} />
+            </Suspense>
           ) : (
             <>
               <Button
