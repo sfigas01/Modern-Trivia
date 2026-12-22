@@ -25,8 +25,14 @@ import path from 'path';
 
 import OpenAI from 'openai';
 
-import { TRIVIA_AI_REQUEST_CONFIG } from '../server/lib/ai-model-config';
+import { PIPELINE_WRITER_MODEL, TRIVIA_AI_REQUEST_CONFIG } from '../server/lib/ai-model-config';
 import { generateQuestions } from '../server/lib/guardian';
+import {
+  generateSourcedQuestions,
+  type PipelineLibraryQuestion,
+  type PipelineResult,
+} from '../server/lib/guardian-pipeline';
+import { selectTopicContext } from '../server/lib/topic-context';
 import { isStrategyPillar } from '../server/lib/content-strategy-prompt';
 import { auditQuestionQuality } from '../server/lib/question-quality-audit';
 import {
@@ -69,6 +75,7 @@ import {
   parseJudgeResponse,
   parseRatingsCsv,
   priceForModel,
+  renderAnswerFreeTable,
   renderReportMarkdown,
   runGeneration,
   sampleRated,
@@ -297,6 +304,62 @@ async function generateGuardian(
   return { questions, droppedByGate: null };
 }
 
+type LibraryRow = PipelineLibraryQuestion & {
+  difficulty: string;
+  pillar: string;
+  aiAnalysis?: { manualCheck?: unknown } | null;
+};
+
+/** Sourced results by theme, with their checks, so approved questions can be loaded later. */
+const sourcedResults: Record<string, PipelineResult> = {};
+
+/**
+ * The sourced arm (STE-333). Each theme also sees the questions already written for earlier
+ * themes, so one round never repeats itself or gives itself away.
+ */
+async function generateSourced(
+  theme: EvalTheme,
+  count: number,
+  library: LibraryRow[]
+): Promise<ArmOutput> {
+  const seeded = library.filter((q) => q.aiAnalysis?.manualCheck);
+  const step = Math.max(1, Math.floor(seeded.length / 8));
+  const earlier = Object.values(sourcedResults).flatMap((r) =>
+    r.questions.map((q) => ({ ...q, id: q.id as string }) as unknown as LibraryRow)
+  );
+  const result = await generateSourcedQuestions({
+    topic: theme.theme,
+    count,
+    fallbackPillar: theme.pillar,
+    library: [...library, ...earlier],
+    topicExamples: selectTopicContext({
+      topic: theme.theme,
+      pillar: theme.pillar,
+      existing: [...library, ...earlier],
+    }),
+    styleExamples: seeded
+      .filter((_, i) => i % step === 0)
+      .slice(0, 8)
+      .map((q) => ({
+        question: q.question,
+        answer: q.answer,
+        explanation: q.explanation ?? '',
+        difficulty: q.difficulty,
+      })),
+    mix: theme.mix,
+  });
+  sourcedResults[theme.id] = result;
+  return {
+    questions: result.questions.flatMap((q) => {
+      const normalized = normalizeGeneratedQuestion(q, q.pillar as EvalPillar);
+      return normalized
+        ? [{ question: normalized, guardian: guardianVerdictOf(q.aiAnalysis) }]
+        : [];
+    }),
+    droppedByGate: Object.values(result.stats.dropped).reduce((a, b) => a + b, 0),
+  };
+}
+
 /** Theme briefs are made once per theme and shared by every game of the themed arm. */
 const themeBriefs = new Map<string, ThemeBrief>();
 
@@ -520,6 +583,17 @@ async function commandGenerate(
     );
   }
 
+  const sourced = arms.some((a) => a.generator === 'guardian-sourced');
+  let library: LibraryRow[] = [];
+  if (sourced) {
+    requirePrice(PIPELINE_WRITER_MODEL);
+    const file = flagString(flags, 'library');
+    if (!file)
+      throw new Error('guardian-sourced needs --library <exported approved questions JSON>');
+    library = JSON.parse(await readFile(file, 'utf8')) as LibraryRow[];
+    console.log(`Library: ${library.length} questions | writer model: ${PIPELINE_WRITER_MODEL}`);
+  }
+
   const plannedGames = config.gamesPerTheme ?? 1;
   const perGame = config.themes.length * count * arms.length;
   console.log(
@@ -552,12 +626,15 @@ async function commandGenerate(
         ? groundedArm(theme, n)
         : spec.generator === 'guardian-themed'
           ? generateThemed(openai, theme, n, history)
-          : generateGuardian(spec, theme, n, history),
+          : spec.generator === 'guardian-sourced'
+            ? generateSourced(theme, n, library)
+            : generateGuardian(spec, theme, n, history),
     now: Date.now,
     log: (m: string) => console.log(m),
   };
 
   if (flags.get('retry-failed')) {
+    if (sourced) throw new Error('--retry-failed does not support guardian-sourced; run it again.');
     const runDir = await resolveRunDir(flags);
     const previous = JSON.parse(
       await readFile(path.join(runDir, 'candidates.json'), 'utf8')
@@ -630,6 +707,17 @@ async function commandGenerate(
   await writePrivate(path.join(runDir, 'candidates.json'), JSON.stringify(candidatesFile, null, 2));
   await writePrivate(path.join(runDir, 'key.json'), JSON.stringify(sheet.key, null, 2));
   await writePrivate(path.join(runDir, 'review-sheet.csv'), sheet.csv);
+
+  if (sourced) {
+    await writePrivate(
+      path.join(runDir, 'sourced-WITH-ANSWERS.json'),
+      JSON.stringify(sourcedResults, null, 2)
+    );
+    await writePrivate(
+      path.join(runDir, 'owner-review.md'),
+      renderAnswerFreeTable(ratedCandidates(candidatesFile))
+    );
+  }
 
   console.log(`\nSpent: $${tracker.totalUsd.toFixed(4)} over ${tracker.requests} OpenAI requests`);
   console.log(
