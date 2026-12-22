@@ -9,6 +9,7 @@ import {
   buildEvidenceVerdictPrompt,
   buildRepeatCheckPrompt,
   buildThemeBriefPrompt,
+  renderAnswerFreeTable,
   filterRepeatedAnswers,
   normalizeAnswer,
   parseRepeatCheck,
@@ -1022,5 +1023,33 @@ describe('round 3: repeats', () => {
     expect(prompt).toContain('Calibration from the game owner');
     expect(prompt).toContain('US school or civic knowledge');
     expect(JUDGE_CALIBRATION_V3.startsWith(JUDGE_CALIBRATION_V2)).toBe(true);
+  });
+});
+
+describe('renderAnswerFreeTable', () => {
+  it('shows the question but never the answer or the explanation', () => {
+    const table = renderAnswerFreeTable([
+      {
+        id: 'P-x-1',
+        group: 'P',
+        themeId: 'x',
+        theme: 'Topic',
+        guardian: null,
+        question: {
+          question: 'Which one | is it?',
+          answer: 'SECRET',
+          acceptableAnswers: ['HIDDEN'],
+          explanation: 'REVEAL',
+          difficulty: 'Easy',
+          category: 'Technology',
+          pillar: 'GlobalEh',
+          region: 'Global',
+          sourceUrl: 'https://en.wikipedia.org/wiki/SECRET',
+          sourceName: 'Wikipedia',
+        },
+      },
+    ]);
+    expect(table).toContain('| 1 | Topic | Easy | Which one \\| is it? |');
+    expect(table).not.toMatch(/SECRET|HIDDEN|REVEAL/);
   });
 });

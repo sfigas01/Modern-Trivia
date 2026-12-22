@@ -264,6 +264,41 @@ This round compares against another day's ratings, not a blind side-by-side, so 
 
 **Outcome (2026-12-21):** not rated. 53 questions were generated and the hand-read passed rules 1 and 2. The owner chose to skip the rating, because the round tests the prompt fix alone on the small writing model. The next round tests the whole upgraded path instead (STE-333). Rules 3 and 4 were not measured, so nothing ships from this round.
 
+## Round 8: the sourced pipeline (STE-333)
+
+The STE-328 seeding batches were accepted almost without edits: 137 questions loaded, 3 owner edits, no errors found. `server/lib/guardian-pipeline.ts` makes Guardian work the same way:
+
+1. A strong reasoning model plans fan-facing subtopics, aware of the topic's existing questions.
+2. Each subtopic's Wikipedia articles are fetched **before** writing. The small model adds web notes for recent subjects.
+3. The strong model writes from those sources, shown a few owner-approved questions as style examples.
+4. Each draft is answered blind, then reviewed for taste (one answer, not a giveaway, natural, knowable, fun, honest difficulty).
+5. Every claim in the question, the answer and each explanation sentence needs a quote found word for word in the sources. Unsupported explanation sentences are cut. Recent or changeable facts also need a second source outside Wikipedia.
+6. Each draft is compared with the whole library for duplicates and giveaways, explanations included.
+7. Failing drafts are rewritten from their sources, at most twice, and then dropped.
+8. About 30% extra is drafted. Survivors are ranked side by side and picked to fit the difficulty mix.
+
+Round 8 (`--config test/fixtures/question-eval/round-8.json`) runs this pipeline alone on five topics the owner approved, 5 questions each. "How famous apps and tech brands began" is the hard topic, at the owner's request; the other four are Easy and Medium, so the set holds about 4 Hard questions.
+
+```sh
+npm run eval:questions -- generate --config test/fixtures/question-eval/round-8.json \
+  --library reports/<folder>/library-WITH-ANSWERS.json --max-usd 3
+```
+
+`--library` is an exported JSON array of the approved questions. Keep it in the gitignored `reports/` folder. The run writes two extra files: `sourced-WITH-ANSWERS.json` (full questions and their evidence) and `owner-review.md` (the owner's table).
+
+**The owner never sees an answer in this round.** They review `owner-review.md`, which holds question text only. There is no rating page and no reveal step, because questions that pass are meant to go into the game.
+
+### Round 8 decision rules (fixed before any results)
+
+1. **Keep rate.** The owner accepts at least 23 of 25 with no edit (92%; seeding was 98%). If the pipeline delivers fewer than 25, the missing ones count as not accepted.
+2. **Correctness.** A separate hand fact-check, done with sources and before the owner's review, finds no wrong answer and no false premise. Wrong explanation details are reported, and at most 1 is allowed.
+3. **Writing rules (hand-read).** No multi-part answers, no commentary lead-ins, no volatile fact without a year, and no duplicate or giveaway within the set or against the library.
+4. **Ship** if rules 1-3 all pass: a follow-up PR switches staging to the pipeline. If only rule 1 fails, by 1 or 2 questions, fix the causes and run a second set before deciding. Otherwise, fix and rerun.
+
+Every generated question goes to the owner exactly as the pipeline delivered it, apart from any the hand check finds wrong: those are counted as failures and shown as such.
+
+Report drafts written, rewritten and dropped by reason, time per topic and cost per accepted question.
+
 ## Code
 
 | File                                                 | Purpose                                                                                                  |
@@ -278,6 +313,8 @@ This round compares against another day's ratings, not a blind side-by-side, so 
 | `test/fixtures/question-eval/round-5.json`           | Round 5: batch size (one call of 15, calls of 5, calls of 2), 4 owner-chosen themes                      |
 | `test/fixtures/question-eval/round-6.json`           | Round 6 (STE-309): Guardian as is vs. content strategy mode, round 5 themes                              |
 | `test/fixtures/question-eval/round-7.json`           | Round 7 (STE-309): content strategy v2.3 mode alone, round 5 themes                                      |
+| `test/fixtures/question-eval/round-8.json`           | Round 8 (STE-333): the sourced pipeline, five owner-approved topics                                      |
+| `server/lib/guardian-pipeline.ts`                    | The sourced pipeline: plan, research, write, check, rewrite, pick                                        |
 | `server/lib/content-strategy-prompt.ts`              | Content strategy v2.2 as generator instructions; its test keeps it in step with `CONTENT_STRATEGY.md`    |
 | `server/lib/trivia-style-guide.ts`                   | Writer style guide v2 and judge calibration v2, written from round 1 owner notes                         |
 | `script/question-eval-rating-page.html`              | Owner rating page template (no data; `rating-page` fills it per run)                                     |
