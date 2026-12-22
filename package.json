@@ -25,6 +25,7 @@
     "eval:questions": "node --import tsx script/question-eval.ts",
     "apply:decisions": "node --import tsx script/apply-decisions.ts",
     "check:library": "node --import tsx script/library-check.ts",
+    "check:overlap": "node --import tsx script/check-overlap.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
