@@ -47,6 +47,8 @@ export const OVERDRAFT_FACTOR = 1.3;
 export const MAX_REWRITES = 2;
 /** Extra planning rounds when too few drafts survive. */
 export const MAX_TOP_UPS = 2;
+/** A trimmed explanation shorter than this goes back for a rewrite. */
+const MIN_EXPLANATION_WORDS = 8;
 const WRITE_GROUP_SIZE = 4;
 const CONCURRENCY = 4;
 const SOURCE_CHARS = 5_000;
@@ -575,7 +577,7 @@ ${JSON.stringify(
 
 For each question:
 - "oneAnswer": false if a different answer (not just another spelling) would also be fully correct.
-- "missingAccepted": fair typed forms of our answer that acceptableAnswers lacks (surname, short form, common spelling). Never a different answer.
+- "missingAccepted": fair typed forms of our answer that acceptableAnswers lacks (surname, short form, common spelling). Each entry is the exact text a player would type, never a description of one. The game already ignores capitals and punctuation. Never a different answer.
 - "giveaway": true if someone who knows nothing about the topic could get it from the words alone.
 - "natural": false if it is awkward to read aloud, opens with commentary or a label, ends with "was who?" or similar, or asks for something vague.
 - "knowable": 1-5, how many in the room could get it or kick themselves for missing it.
@@ -1063,7 +1065,19 @@ async function checkDraft(
       final: false,
     };
   }
-  if (kept.length < sentences.length) stats.explanationsTrimmed++;
+  if (kept.length < sentences.length) {
+    // What survives a cut can be a bare restatement of the answer.
+    if (kept.join(' ').split(/\s+/).length < MIN_EXPLANATION_WORDS) {
+      return {
+        reason: 'facts',
+        problems: [
+          'After unsupported sentences were cut, the explanation says almost nothing. Add one interesting fact the sources state.',
+        ],
+        final: false,
+      };
+    }
+    stats.explanationsTrimmed++;
+  }
 
   const claim = { question: draft.question, answer: draft.answer, acceptableAnswers: [] };
   const timeSensitive = plan.recent || isTimeSensitive(claim, deps.now());

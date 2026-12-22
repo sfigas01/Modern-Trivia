@@ -685,6 +685,13 @@ async function commandGenerate(
     generated = await runGeneration(config.themes, arms, count, deps, tracker, { games });
   } catch (error) {
     if (error instanceof SpendLimitError) console.error(error.message);
+    // Topics finished before the failure were paid for, so keep them.
+    if (Object.keys(sourcedResults).length > 0) {
+      await writePrivate(
+        path.join(runDir, 'sourced-WITH-ANSWERS.json'),
+        JSON.stringify(sourcedResults, null, 2)
+      );
+    }
     throw error;
   }
 

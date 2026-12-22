@@ -153,6 +153,23 @@ describe('generateSourcedQuestions', () => {
     expect(calls.filter((c) => c === 'taste')).toHaveLength(2);
   });
 
+  it('rewrites a draft whose trimmed explanation says almost nothing', async () => {
+    let first = true;
+    const { deps } = fakeDeps({
+      write: () => ({
+        questions: [{ id: '1', ...draft({ explanation: 'It was Ada Example. She sang too.' }) }],
+      }),
+      facts: () => {
+        const reply = factReply(first ? 'not_found' : 'supported');
+        first = false;
+        return reply;
+      },
+    });
+    const { questions, stats } = await generateSourcedQuestions(input(), deps);
+    expect(stats.rewritten).toBe(1);
+    expect(questions[0].explanation).not.toContain('It was Ada Example.');
+  });
+
   it('drops a draft whose answer the sources never confirm, and stops after the top-ups', async () => {
     const { deps, calls } = fakeDeps({ facts: () => ({ claims: [] }) });
     const { questions, stats } = await generateSourcedQuestions(input(), deps);
