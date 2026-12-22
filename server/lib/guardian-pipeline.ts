@@ -154,12 +154,20 @@ export interface PipelineResult {
 // Parsing helpers
 // ---------------------------------------------------------------------------
 
+/** An error whose message is fixed text, never model output, so it is safe to log. */
+class PipelineError extends Error {}
+
 /** Parses the first JSON object in a reply (web-search replies can wrap it in prose). */
 export function parseJsonObject(raw: string): Record<string, unknown> {
   const start = raw.indexOf('{');
   const end = raw.lastIndexOf('}');
-  if (start < 0 || end <= start) throw new Error('reply contained no JSON object');
-  return JSON.parse(raw.slice(start, end + 1)) as Record<string, unknown>;
+  if (start < 0 || end <= start) throw new PipelineError('reply contained no JSON object');
+  try {
+    return JSON.parse(raw.slice(start, end + 1)) as Record<string, unknown>;
+  } catch {
+    // JSON.parse's own message quotes the reply, which can hold an answer.
+    throw new PipelineError('reply was not valid JSON');
+  }
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
@@ -423,7 +431,7 @@ For each claim give:
 - "verdict": "supported", "contradicted" or "not_found"
 - "quote": for "supported" or "contradicted", ONE passage copied exactly, character for character, from the sources. A computer checks it. Use "" for "not_found".
 
-There must be at least one "answer" claim, and at least one claim for every explanation sentence. Pure opinion or wordplay in an explanation sentence, with no factual claim, counts as "supported" with the quote "opinion".
+There must be at least one "question" claim, at least one "answer" claim, and at least one claim for every explanation sentence. Pure opinion or wordplay in an explanation sentence, with no factual claim, counts as "supported" with the quote "opinion".
 
 Return only JSON: { "claims": [ { "part": "answer", "sentence": 0, "claim": "string", "verdict": "supported", "quote": "string" } ] }`;
 }
@@ -481,6 +489,10 @@ export function readFactResult(
     );
   const answerClaims = claims.filter((c) => c.part === 'answer');
   if (answerClaims.length === 0) problems.push('The answer could not be confirmed.');
+  // Without question claims, a false premise in the wording would go unchecked.
+  if (!claims.some((c) => c.part === 'question')) {
+    problems.push("The question's own claims were not checked.");
+  }
   const unsupportedSentences = Array.from({ length: sentenceCount }, (_, i) => i + 1).filter(
     (n) => {
       const own = claims.filter((c) => c.part === 'explanation' && c.sentence === n);
@@ -686,7 +698,7 @@ export function readOverlap(raw: string, expected: number): string[] {
     const found = byNumber.get(n);
     const relation = text(found?.relation);
     if (!found || !['duplicate', 'giveaway', 'fine'].includes(relation)) {
-      throw new Error('overlap check skipped a comparison');
+      throw new PipelineError('overlap check skipped a comparison');
     }
     if (relation === 'duplicate') {
       problems.push(
@@ -813,10 +825,18 @@ export async function generateSourcedQuestions(
 
   for (let round = 0; round <= MAX_TOP_UPS && ready.length < count; round++) {
     const wanted = Math.ceil((count - ready.length) * OVERDRAFT_FACTOR);
-    const plans = parsePlan(
-      await deps.strong(buildPlanPrompt(input, wanted, plannedSoFar, now), 'medium'),
-      wanted
-    );
+    let plans: PlannedSubtopic[];
+    try {
+      plans = parsePlan(
+        await deps.strong(buildPlanPrompt(input, wanted, plannedSoFar, now), 'medium'),
+        wanted
+      );
+    } catch (error) {
+      // A failed top-up must not throw away the questions already finished.
+      if (ready.length === 0) throw error;
+      logFailure('top-up plan', error);
+      break;
+    }
     stats.planned += plans.length;
     plannedSoFar.push(...plans.map((p) => p.subtopic));
 
@@ -920,7 +940,8 @@ async function rankByFun(
         await deps.strong(buildRankPrompt(input.topic, items, input.styleExamples), 'medium')
       ).order as unknown[]
     ).map(String);
-    if (items.some((item) => !order.includes(item.id))) throw new Error('ranking was incomplete');
+    if (items.some((item) => !order.includes(item.id)))
+      throw new PipelineError('ranking was incomplete');
     ready.forEach((r, i) => {
       r.score = ready.length - order.indexOf(String(i + 1));
     });
@@ -930,9 +951,16 @@ async function rankByFun(
 }
 
 function logFailure(stage: string, error: unknown): void {
-  // Message only: request bodies would contain questions and answers.
+  // Never an arbitrary message: it can quote a reply or a request, and so an answer.
+  const status = (error as { status?: unknown } | null)?.status;
   console.error(`[guardian-pipeline] ${stage} failed`, {
-    error: error instanceof Error ? error.message.slice(0, 200) : 'unknown error',
+    error:
+      error instanceof PipelineError
+        ? error.message
+        : error instanceof Error
+          ? error.name
+          : 'unknown error',
+    ...(typeof status === 'number' ? { status } : {}),
   });
 }
 
@@ -975,7 +1003,7 @@ async function finishDraft(
       ).questions
     )[0];
     const rewritten = raw ? parseDraft(raw, input.fallbackPillar) : null;
-    if (!rewritten) throw new Error('rewrite was not a usable question');
+    if (!rewritten) throw new PipelineError('rewrite was not a usable question');
     stats.rewritten++;
     draft = rewritten;
   }
@@ -1010,7 +1038,7 @@ async function checkDraft(
     // A planned Hard question only needs a few people in the room to get there.
     plan.difficulty === 'Hard' ? 2 : 3
   ).get('1');
-  if (!taste) throw new Error('taste review missing');
+  if (!taste) throw new PipelineError('taste review missing');
   if (taste.verdict === 'drop') return { reason: 'taste', problems: taste.problems, final: true };
   const tasteProblems = [
     ...(taste.verdict === 'fix' ? taste.problems : []),

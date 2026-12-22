@@ -209,12 +209,44 @@ describe('generateSourcedQuestions', () => {
     expect(logged).not.toContain('Ada');
     expect(logged).not.toContain('goose');
   });
+
+  it('never logs part of a reply or a request when a step fails', async () => {
+    const { deps } = fakeDeps();
+    const strong = deps.strong;
+    let badRequest = false;
+    deps.strong = async (prompt, effort) => {
+      if (!prompt.startsWith('Fact-check')) return strong(prompt, effort);
+      badRequest = !badRequest;
+      if (badRequest) throw Object.assign(new Error('Bad request: Ada Example'), { status: 400 });
+      return '{ "claims": Ada Example }';
+    };
+    await generateSourcedQuestions(input(), deps);
+    const errors = JSON.stringify(vi.mocked(console.error).mock.calls);
+    expect(errors).toContain('reply was not valid JSON');
+    expect(errors).toContain('"status":400');
+    expect(errors).not.toContain('Ada');
+  });
+
+  it('keeps finished questions when planning a top-up fails', async () => {
+    let plans = 0;
+    const { deps } = fakeDeps();
+    const strong = deps.strong;
+    deps.strong = async (prompt, effort) => {
+      if (prompt.startsWith('Plan a trivia batch') && ++plans > 1)
+        throw new Error('model unavailable');
+      return strong(prompt, effort);
+    };
+    const { questions } = await generateSourcedQuestions(input({ count: 2 }), deps);
+    expect(plans).toBe(2);
+    expect(questions).toHaveLength(1);
+  });
 });
 
 describe('readFactResult', () => {
   it('ignores "supported" when the quote is not in the sources', () => {
     const reply = {
       claims: [
+        factReply().claims[0],
         {
           part: 'answer',
           claim: 'a',
@@ -224,6 +256,13 @@ describe('readFactResult', () => {
       ],
     };
     expect(readFactResult(JSON.stringify(reply), SOURCE, 0).problems).toHaveLength(1);
+  });
+
+  it("fails a reply that skipped the question's own claims", () => {
+    const reply = { claims: factReply('supported').claims.slice(1) };
+    expect(readFactResult(JSON.stringify(reply), SOURCE, 1).problems).toEqual([
+      "The question's own claims were not checked.",
+    ]);
   });
 
   it('treats an explanation sentence the checker skipped as unsupported', () => {
