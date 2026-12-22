@@ -626,13 +626,20 @@ export function summarizeRepeats(
  * explanation, because the owner also plays. Items keep the order they were generated in.
  */
 export function renderAnswerFreeTable(candidates: Candidate[]): string {
+  return renderQuestionTable(candidates.map((c) => ({ topic: c.theme, question: c.question })));
+}
+
+/** Question text only. Takes nothing else, so an answer can't slip in. */
+export function renderQuestionTable(
+  rows: Array<{ topic: string; question: { question: string; difficulty: string } }>
+): string {
   const cell = (value: string) => value.replace(/\|/g, '\\|').replace(/\s+/g, ' ');
   return [
     '| # | Topic | Level | Question |',
     '|---|---|---|---|',
-    ...candidates.map(
-      (c, i) =>
-        `| ${i + 1} | ${cell(c.theme)} | ${c.question.difficulty} | ${cell(c.question.question)} |`
+    ...rows.map(
+      ({ topic, question: q }, i) =>
+        `| ${i + 1} | ${cell(topic)} | ${q.difficulty} | ${cell(q.question)} |`
     ),
     '',
   ].join('\n');
