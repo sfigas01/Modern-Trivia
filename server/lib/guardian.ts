@@ -35,6 +35,8 @@ export interface QuestionAiAnalysis {
   promptVersion?: GuardianPromptVersion;
   /** Strategy mode: the planned subtopic this question was written for. */
   subtopic?: string;
+  /** STE-333: set when the sourced pipeline (guardian-pipeline.ts) wrote the question. */
+  pipeline?: string;
 }
 
 export interface ExistingExample {
@@ -425,7 +427,7 @@ function formatPromptDate(now: Date): string {
 
 // STE-305: the model does not know today's date. Without it, Guardian wrote "is scheduled for
 // 2026" about films already released, and used records or "firsts" that had since changed.
-const DATE_RULES = (
+export const DATE_RULES = (
   now: Date
 ) => `- Today's date is ${formatPromptDate(now)}. Write about anything that happened before today in the past tense. Never describe it as upcoming or scheduled.
 - If the topic names a time window (for example "recent", "this year" or a specific year), keep every question inside that window as of today.
