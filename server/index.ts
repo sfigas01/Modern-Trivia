@@ -2,7 +2,7 @@ import express, { type Request, Response, NextFunction } from 'express';
 import { registerRoutes } from './routes';
 import { serveStatic } from './static';
 import { createServer } from 'http';
-import { generalLimiter } from './middleware/rateLimiter';
+import { apiLimiter } from './middleware/rateLimiter';
 import { runMigrations } from './lib/migrate';
 import { seedQuestions } from './seed';
 import { registerHealthRoute } from './health';
@@ -30,7 +30,7 @@ app.use(
 app.use(express.urlencoded({ extended: false }));
 
 app.set('trust proxy', 1);
-app.use('/api', generalLimiter);
+app.use('/api', apiLimiter);
 
 export function log(message: string, source = 'express') {
   const formattedTime = new Date().toLocaleTimeString('en-US', {
