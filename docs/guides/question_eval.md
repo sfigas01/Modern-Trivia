@@ -262,6 +262,8 @@ Round 7 (`--config test/fixtures/question-eval/round-7.json`) runs strategy mode
 
 This round compares against another day's ratings, not a blind side-by-side, so read rule 3 as a floor rather than a precise measure.
 
+**Outcome (2026-12-21):** not rated. 53 questions were generated and the hand-read passed rules 1 and 2. The owner chose to skip the rating, because the round tests the prompt fix alone on the small writing model. The next round tests the whole upgraded path instead (STE-333). Rules 3 and 4 were not measured, so nothing ships from this round.
+
 ## Code
 
 | File                                                 | Purpose                                                                                                  |
