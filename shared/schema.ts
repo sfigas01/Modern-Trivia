@@ -35,6 +35,9 @@ export * from './models/quality-sweep-dismissals';
 // Export multiplayer rooms tables and API contract
 export * from './models/rooms';
 
+// Export pub mode tables and API contract
+export * from './models/pub';
+
 // Versioned contracts and additive persistence for reliable themed games.
 export * from './models/theme-evidence';
 export * from './models/theme-source-registry';
