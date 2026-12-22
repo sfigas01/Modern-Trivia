@@ -1,5 +1,5 @@
 import { Suspense, useEffect } from 'react';
-import { Switch, Route } from 'wouter';
+import { Switch, Route, useLocation } from 'wouter';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '@/lib/queryClient';
 import { GameProvider } from '@/lib/store';
@@ -25,18 +25,20 @@ const AdminDisputes = lazyPage(() => import('@/pages/admin-disputes'));
 const AdminSettings = lazyPage(() => import('@/pages/admin-settings'));
 const AdminQualitySweep = lazyPage(() => import('@/pages/admin-quality-sweep'));
 
-// Once the first page is up, fetch the ones a player is likely to open next, so
-// moving on is instant and a deploy mid-visit can't remove them first.
+// Once a page is up, fetch the ones a player is likely to open next, so moving on
+// is instant and a deploy mid-visit can't remove them first. This matters most for
+// Game: a solo setup lives only in memory, so a reload at Start would lose it.
 function usePreloadNextPages() {
+  const [path] = useLocation();
+
   useEffect(() => {
     const timer = setTimeout(() => {
-      const path = window.location.pathname;
       if (MULTIPLAYER && (path === '/' || path.startsWith('/join'))) Room.preload();
       if (MULTIPLAYER && path === '/') HostGame.preload();
       if (path === '/') Game.preload();
     }, 1500);
     return () => clearTimeout(timer);
-  }, []);
+  }, [path]);
 }
 
 function Router() {

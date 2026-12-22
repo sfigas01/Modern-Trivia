@@ -27,8 +27,10 @@ test.describe('room link first load', () => {
       await page.waitForLoadState('networkidle');
       expect(requests).toEqual([]);
 
-      // Leaving for the home page still loads it for a solo game.
+      // Leaving for the home page loads it, and the game page, for a solo game.
+      const gamePage = page.waitForRequest(/\/assets\/Game-[^/]*\.js$/);
       await page.evaluate(() => history.pushState(null, '', '/'));
+      await gamePage;
       await expect.poll(() => requests.length).toBe(1);
     });
   }
