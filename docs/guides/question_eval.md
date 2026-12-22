@@ -299,6 +299,21 @@ Every generated question goes to the owner exactly as the pipeline delivered it,
 
 Report drafts written, rewritten and dropped by reason, time per topic and cost per accepted question.
 
+### Round 8 outcome (December 22, 2026): passed
+
+| Measure           | Result                                                                                                      |
+| ----------------- | ----------------------------------------------------------------------------------------------------------- |
+| Kept by the owner | 25 of 25 (needed 23)                                                                                        |
+| Hand fact-check   | 0 wrong answers, 1 disputed explanation detail (limit 1), 1 question detail not confirmed outside Wikipedia |
+| Drafts            | 35 written, 15 rewrites, 2 dropped (1 facts, 1 error), 8 spare                                              |
+| Cost and time     | $1.37, about 6 cents per question kept, 7 minutes for 5 topics                                              |
+
+The two doubtful details were removed before loading, so 2 of the 25 were edited after the owner's review. Counting those as edits still leaves 23 of 25.
+
+**Difficulty was off.** The hard topic came back with 4 Medium and 1 Easy, and the owner found the meme questions hard although they were labelled Easy or Medium. The reviewer now estimates a correct rate instead of picking a label. Re-rating the same 25 questions moved only 1 of the 5 meme questions to Hard. The owner chose to leave difficulty for later (December 22, 2026).
+
+The owner's decision: use this way of making questions, from topic to fact-check. See [make-questions.md](make-questions.md).
+
 ## Code
 
 | File                                                 | Purpose                                                                                                  |
