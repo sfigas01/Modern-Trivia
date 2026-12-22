@@ -1,5 +1,5 @@
 /**
- * Content strategy v2.2 as generator instructions (STE-309, CONTENT_STRATEGY.md section 11).
+ * Content strategy v2.3 as generator instructions (STE-309, CONTENT_STRATEGY.md section 11).
  *
  * CONTENT_STRATEGY.md is the owner-approved source. This module carries the parts the generator
  * must follow: the audience and US content test (section 1), the design principles (section 2),
@@ -11,7 +11,7 @@
  */
 import type { StrategyPillar } from './guardian';
 
-export const CONTENT_STRATEGY_VERSION = 'strategy-v2.2' as const;
+export const CONTENT_STRATEGY_VERSION = 'strategy-v2.3' as const;
 
 /** One numbered rule. `lead` is the rule's bold lead in CONTENT_STRATEGY.md, word for word. */
 export interface StrategyRule {
@@ -102,7 +102,7 @@ export const THEME_TESTS: StrategyRule[] = [
 export const ANSWER_RULES: StrategyRule[] = [
   {
     lead: 'One answer that is short to name:',
-    text: 'a person, place, thing, title, word or a year/number with no rounding. Players type it; never a sentence or a list.',
+    text: 'a person, place, thing, title, word or a year/number with no rounding. Players type it; never a sentence, a list or a pair of names (two skaters, a duo): ask for one of them.',
   },
   { lead: 'No approximations:', text: 'no "roughly how fast" or "about how many".' },
   {
@@ -140,7 +140,10 @@ export const QUESTION_WRITING_RULES: StrategyRule[] = [
     lead: 'Not giveaway:',
     text: 'someone who knows nothing about the topic must not be able to work the answer out from the words alone.',
   },
-  { lead: 'Hook:', text: 'say why the fact is interesting, in the question or the explanation.' },
+  {
+    lead: 'Hook:',
+    text: 'say why the fact is interesting, in the explanation. The question carries the clue, not commentary about the fact.',
+  },
   {
     lead: 'Length:',
     text: 'usually 12-30 words. Short enough to read aloud in one breath, long enough to carry a hint.',
@@ -155,7 +158,7 @@ export const QUESTION_WRITING_RULES: StrategyRule[] = [
   },
   {
     lead: 'Lead with a clue players can reason from,',
-    text: 'then ask. Keep the common wrong guess possible.',
+    text: 'then ask, in plain sentences a host can read aloud. The clue is a fact (an era, a place, a character), not a remark: no lead-in or label before a colon ("A gentle throwback:", "Everyone knows...") and no list of clues followed by a colon. Keep the common wrong guess possible.',
   },
   {
     lead: 'Pin down the one answer with a real detail:',
@@ -232,7 +235,7 @@ ${AUDIENCE_BLOCK}
 
 ${numbered('A good trivia theme is:', THEME_TESTS)}
 ${pillarJob ? `\nEvery subtopic must fit this pillar. ${pillarJob}\n` : ''}
-Break the theme into exactly ${count} DISTINCT, fan-friendly subtopics: moments, people, places, quotes, songs, characters or stories a mixed room half-knows. Each subtopic gets a hook: one line on why a room would enjoy a question about it. Avoid classifications, mechanisms, exact dates and textbook detail. Spread the subtopics across the whole theme so they don't all lead to the same answer, and so different ages each get something.
+Break the theme into exactly ${count} DISTINCT, fan-friendly subtopics: moments, people, places, quotes, songs, characters or stories a mixed room half-knows. Each subtopic gets a hook: one line on why a room would enjoy it. The hook is used in the explanation (the reveal), never as words in the question. Avoid classifications, mechanisms, exact dates and textbook detail. Spread the subtopics across the whole theme so they don't all lead to the same answer, and so different ages each get something.
 
 Questions already written for this theme (plan different subtopics with different answers):
 ${existing}
