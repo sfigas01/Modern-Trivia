@@ -19,6 +19,8 @@ import { z } from 'zod';
 import { VALID_CATEGORIES } from '../constants/categories';
 import { themeGameSessions, themeParticipantIdentities } from './theme-storage';
 
+// 'turns' is the original one-player-at-a-time game; 'pub' is in ./pub.ts.
+export const ROOM_MODES = ['turns', 'pub'] as const;
 export const ROOM_STATUSES = ['lobby', 'active', 'finished', 'abandoned'] as const;
 export const ROOM_PHASES = [
   'LOBBY',
@@ -43,6 +45,7 @@ export const ROOM_CODE_PATTERN = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{5}$/;
 export const MAX_PLAYERS = 4;
 export const MAX_DISPUTE_EXPLANATION_LENGTH = 2000;
 
+export const roomModeEnum = pgEnum('room_mode', ROOM_MODES);
 export const roomStatusEnum = pgEnum('room_status', ROOM_STATUSES);
 export const roomPhaseEnum = pgEnum('room_phase', ROOM_PHASES);
 
@@ -169,6 +172,7 @@ export type RoomAttempt = z.infer<typeof roomAttemptSchema>;
 export const rooms = pgTable('rooms', {
   id: uuid('id').primaryKey().defaultRandom(),
   code: varchar('code', { length: 5 }).notNull().unique(),
+  mode: roomModeEnum('mode').notNull().default('turns'),
   status: roomStatusEnum('status').notNull().default('lobby'),
   phase: roomPhaseEnum('phase').notNull().default('LOBBY'),
   version: integer('version').notNull().default(1),
@@ -241,6 +245,7 @@ export const roomPlayers = pgTable(
   ]
 );
 
+export const roomModeSchema = z.enum(ROOM_MODES);
 export const roomStatusSchema = z.enum(ROOM_STATUSES);
 export const roomPhaseSchema = z.enum(ROOM_PHASES);
 export const roomVerdictSchema = z.enum(ROOM_VERDICTS);
@@ -256,6 +261,7 @@ export const roomRoundsSchema = z.union([
   z.literal(ROOM_ROUND_OPTIONS[3]),
 ]);
 
+export type RoomMode = z.infer<typeof roomModeSchema>;
 export type RoomStatus = z.infer<typeof roomStatusSchema>;
 export type RoomPhase = z.infer<typeof roomPhaseSchema>;
 export type RoomVerdict = z.infer<typeof roomVerdictSchema>;
