@@ -34,9 +34,10 @@ export interface ArmSpec {
   /**
    * "guardian": generateQuestions() as is. "guardian-wikipedia": grounded generation + Guardian QA.
    * "guardian-themed": theme brief first, then Guardian with the brief and earlier games'
-   * questions as history, then a same-answer filter.
+   * questions as history, then a same-answer filter. "guardian-sourced": the seeding-style
+   * pipeline (STE-333, guardian-pipeline.ts), checked against an exported library.
    */
-  generator: 'guardian' | 'guardian-wikipedia' | 'guardian-themed';
+  generator: 'guardian' | 'guardian-wikipedia' | 'guardian-themed' | 'guardian-sourced';
   /** Optional style guide passed to Guardian (see trivia-style-guide.ts). */
   styleGuide?: 'v2';
   /**
@@ -86,6 +87,8 @@ export interface EvalTheme {
   pillar: EvalPillar;
   kind: 'standard' | 'canadian' | 'niche' | 'fresh';
   note?: string;
+  /** "guardian-sourced" only: share of Easy and Hard questions (the rest are Medium). */
+  mix?: { easy: number; hard: number };
 }
 
 export interface EvalQuestion {
@@ -174,11 +177,13 @@ export interface CandidatesFile {
  * USD per million tokens, Standard tier. Cached-input discounts are ignored, so recorded cost is
  * an upper bound. Sources: gpt-5.4-mini from script/offline-model-comparison.ts (2026-09);
  * gpt-6.1-sol from docs/guides/theme-provider-evaluation-plan.md (checked 2026-10-17).
+ * gpt-6.2-sol from OpenAI's help centre price table (2026-12). Web search tool fees are not counted.
  * Recheck https://developers.openai.com/api/docs/pricing before relying on the totals.
  */
 export const MODEL_PRICES_PER_MILLION: Record<string, { input: number; output: number }> = {
   'gpt-5.4-mini': { input: 0.75, output: 4.5 },
   'gpt-6.1-sol': { input: 2.5, output: 10 },
+  'gpt-6.2-sol': { input: 2, output: 10 },
 };
 
 export function priceForModel(model: string): { input: number; output: number } | null {
@@ -615,6 +620,23 @@ export function summarizeRepeats(
 // ---------------------------------------------------------------------------
 // Normalizing model output
 // ---------------------------------------------------------------------------
+
+/**
+ * The owner's review table for a sourced round: question text only, never an answer or an
+ * explanation, because the owner also plays. Items keep the order they were generated in.
+ */
+export function renderAnswerFreeTable(candidates: Candidate[]): string {
+  const cell = (value: string) => value.replace(/\|/g, '\\|').replace(/\s+/g, ' ');
+  return [
+    '| # | Topic | Level | Question |',
+    '|---|---|---|---|',
+    ...candidates.map(
+      (c, i) =>
+        `| ${i + 1} | ${cell(c.theme)} | ${c.question.difficulty} | ${cell(c.question.question)} |`
+    ),
+    '',
+  ].join('\n');
+}
 
 function asString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';

@@ -256,7 +256,8 @@ Return only JSON:
 { "verdict": "supported" | "contradicted" | "not_found", "quote": "...", "url": "the URL of the quoted source", "other_answers": [], "reason": "one short sentence" }`;
 }
 
-function normalizeForQuote(text: string): string {
+/** Lowercases and evens out quotes, dashes and spaces so a copied quote can be matched. */
+export function normalizeForQuote(text: string): string {
   return text
     .toLowerCase()
     .replace(/[‘’‚‛]/g, "'")

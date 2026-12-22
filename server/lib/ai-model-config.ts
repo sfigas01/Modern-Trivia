@@ -18,3 +18,10 @@ export const DISPUTE_ANALYSIS_MODEL = 'gpt-4o' as const;
  */
 export const EVIDENCE_QUERY_REQUEST_CONFIG = TRIVIA_AI_REQUEST_CONFIG;
 export const EVIDENCE_VERDICT_MODEL = 'gpt-6.1-sol' as const;
+
+/**
+ * Sourced generation (STE-333, server/lib/guardian-pipeline.ts): a stronger reasoning model plans,
+ * writes and reviews questions; the small model above does the research.
+ */
+export const PIPELINE_WRITER_MODEL = 'gpt-6.2-sol' as const;
+export const PIPELINE_RESEARCH_MODEL = TRIVIA_AI_REQUEST_CONFIG.model;
