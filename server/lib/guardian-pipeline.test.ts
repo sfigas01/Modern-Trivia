@@ -230,6 +230,27 @@ describe('generateSourcedQuestions', () => {
     expect(questions).toEqual([]);
   });
 
+  it('needs a second source for a changeable fact in the explanation alone', async () => {
+    const { deps } = fakeDeps({
+      write: () => ({
+        questions: [
+          {
+            id: '1',
+            ...draft({
+              explanation:
+                'Ada Example kept the goose for eleven years. She currently holds the record.',
+            }),
+          },
+        ],
+      }),
+      facts: () => ({
+        claims: factReply('supported').claims.map((c) => ({ ...c, quote: GOOSE_QUOTE })),
+      }),
+    });
+    await generateSourcedQuestions(input(), deps);
+    expect(deps.webConfirm).toHaveBeenCalledWith(expect.stringContaining('holds the record'));
+  });
+
   it('drops the draft, never passes it, when a check breaks', async () => {
     const { deps } = fakeDeps({
       facts: () => {
@@ -314,6 +335,15 @@ describe('readFactResult', () => {
 });
 
 describe('review helpers', () => {
+  it('never passes a verdict other than keep, even with no reason given', () => {
+    for (const verdict of ['fix', '', 'maybe']) {
+      const raw = JSON.stringify({ reviews: [{ ...goodTaste, id: '1', verdict }] });
+      const review = readTasteReviews(raw).get('1');
+      expect(review?.verdict).toBe('fix');
+      expect(review?.problems).toHaveLength(1);
+    }
+  });
+
   it('turns a "keep" with a failed test into a fix', () => {
     const raw = JSON.stringify({ reviews: [{ ...goodTaste, oneAnswer: false }] });
     expect(readTasteReviews(raw).get('1')?.verdict).toBe('fix');

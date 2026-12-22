@@ -24,6 +24,8 @@
     "benchmark": "node --import tsx script/quality-benchmark.ts",
     "eval:questions": "node --import tsx script/question-eval.ts",
     "apply:decisions": "node --import tsx script/apply-decisions.ts",
+    "make:questions": "node --import tsx script/make-questions.ts",
+    "load:questions": "node --import tsx script/load-questions.ts",
     "check:library": "node --import tsx script/library-check.ts",
     "check:overlap": "node --import tsx script/check-overlap.ts",
     "lint": "eslint .",

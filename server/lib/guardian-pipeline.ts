@@ -522,8 +522,9 @@ export function buildWebConfirmPrompt(draft: Draft, now: Date): string {
 
 Question: ${draft.question}
 Answer: ${draft.answer}
+Explanation: ${draft.explanation}
 
-Is the answer correct as of today, including every date, "first", record and other detail in the question?
+Is the answer correct as of today, including every date, "first", record and other detail in the question and the explanation?
 
 Return only JSON: { "confirmed": true or false, "urls": ["the pages that state it"], "problem": "what is wrong or unconfirmed, or an empty string" }`;
 }
@@ -619,6 +620,8 @@ export function readTasteReviews(raw: string, minKnowable = 3): Map<string, Tast
     if (knowable < minKnowable) problems.push('Too few people in the room could get it.');
     if (fun < 3) problems.push('It is not fun enough.');
     if ((problems.length > 0 || verdictText !== 'keep') && detail) problems.push(detail);
+    // A "fix", or a verdict we can't read, must never pass just because no reason was given.
+    if (verdictText !== 'keep' && problems.length === 0) problems.push('The reviewer rejected it.');
     const verdict =
       verdictText === 'drop' ? 'drop' : verdictText === 'keep' && !problems.length ? 'keep' : 'fix';
     out.set(text(r.id), {
@@ -1093,11 +1096,17 @@ async function checkDraft(
     stats.explanationsTrimmed++;
   }
 
-  const claim = { question: draft.question, answer: draft.answer, acceptableAnswers: [] };
+  // The explanation counts too: a stable question can carry a "current record" in its reveal.
+  const revealed: Draft = { ...draft, explanation: kept.join(' ') };
+  const claim = {
+    question: `${draft.question} ${revealed.explanation}`,
+    answer: draft.answer,
+    acceptableAnswers: [],
+  };
   const timeSensitive = plan.recent || isTimeSensitive(claim, deps.now());
   let secondSource = '';
   if (timeSensitive) {
-    const web = readWebConfirm(await deps.webConfirm(buildWebConfirmPrompt(draft, deps.now())));
+    const web = readWebConfirm(await deps.webConfirm(buildWebConfirmPrompt(revealed, deps.now())));
     if (!web.confirmed) {
       return {
         reason: 'facts',
