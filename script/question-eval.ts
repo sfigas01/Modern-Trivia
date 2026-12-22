@@ -271,7 +271,10 @@ type LibraryRow = PipelineLibraryQuestion & {
 };
 
 /** Sourced results by theme, with their checks, so approved questions can be loaded later. */
-const sourcedResults: Record<string, PipelineResult> = {};
+const sourcedResults: Record<
+  string,
+  { questions: PipelineResult['questions']; runStats: PipelineResult['stats'][] }
+> = {};
 
 /**
  * The sourced arm (STE-333). Each theme also sees the questions already written for earlier
@@ -308,7 +311,10 @@ async function generateSourced(
       })),
     mix: theme.mix,
   });
-  sourcedResults[theme.id] = result;
+  // A theme can run more than once (several games, or split calls), so add to what is there.
+  const runs = (sourcedResults[theme.id] ??= { questions: [], runStats: [] });
+  runs.questions.push(...result.questions);
+  runs.runStats.push(result.stats);
   return {
     questions: result.questions.flatMap((q) => {
       const normalized = normalizeGeneratedQuestion(q, q.pillar as EvalPillar);
