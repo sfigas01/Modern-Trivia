@@ -251,6 +251,13 @@ export interface DifficultyShares {
 /** Mostly answerable, with a few difference-makers: 3-4 Hard per 25 (owner feedback, STE-328). */
 export const DEFAULT_MIX: DifficultyShares = { easy: 0.35, hard: 0.15 };
 
+/** Turns an expected correct rate into a label, using the bands in CONTENT_STRATEGY.md section 3. */
+export function difficultyFromRate(percent: unknown): Difficulty | null {
+  if (typeof percent !== 'number' || !(percent >= 0 && percent <= 100)) return null;
+  if (percent >= 75) return 'Easy';
+  return percent >= 45 ? 'Medium' : 'Hard';
+}
+
 export function difficultyMix(
   count: number,
   shares: DifficultyShares = DEFAULT_MIX
@@ -582,11 +589,11 @@ For each question:
 - "natural": false if it is awkward to read aloud, opens with commentary or a label, ends with "was who?" or similar, or asks for something vague.
 - "knowable": 1-5, how many in the room could get it or kick themselves for missing it.
 - "fun": 1-5.
-- "difficulty": your honest label.
+- "correctPercent": 0-100, how many people in 100 would type the right answer. Picture friends of mixed ages, not trivia fans. You find these easy because you have read about everything; they have not. Many never saw a particular viral video or meme, or have forgotten its details, while a household-name product or a famous film character is easy for most.
 - "verdict": "keep" only if the owner would accept it with no edit; "fix" if a rewrite would save it; "drop" if the idea itself is weak, dull, too obscure or off-audience.
 - "problem": for "fix" or "drop", exactly what is wrong, in one or two sentences.
 
-Return only JSON: { "reviews": [ { "id": "string", "oneAnswer": true, "missingAccepted": [], "giveaway": false, "natural": true, "knowable": 4, "fun": 4, "difficulty": "Easy|Medium|Hard", "verdict": "keep", "problem": "" } ] }`;
+Return only JSON: { "reviews": [ { "id": "string", "oneAnswer": true, "missingAccepted": [], "giveaway": false, "natural": true, "knowable": 4, "fun": 4, "correctPercent": 60, "verdict": "keep", "problem": "" } ] }`;
 }
 
 export interface TasteReview {
@@ -620,7 +627,7 @@ export function readTasteReviews(raw: string, minKnowable = 3): Map<string, Tast
       missingAccepted: texts(r.missingAccepted),
       knowable,
       fun,
-      difficulty: difficultyOf(r.difficulty),
+      difficulty: difficultyFromRate(r.correctPercent),
     });
   }
   return out;
@@ -990,7 +997,7 @@ async function finishDraft(
 ): Promise<ReadyDraft | null> {
   let draft = first;
   for (let attempt = 0; ; attempt++) {
-    const checked = await checkDraft(input, plan, pack, draft, deps, stats);
+    const checked = await checkDraft(input, plan, pack, draft, deps, stats, attempt === 0);
     if ('ready' in checked) return checked.ready;
     if (checked.final || attempt >= MAX_REWRITES) {
       stats.dropped[checked.reason]++;
@@ -1020,7 +1027,8 @@ async function checkDraft(
   pack: SourcePack,
   draft: Draft,
   deps: PipelineDeps,
-  stats: PipelineStats
+  stats: PipelineStats,
+  firstTry: boolean
 ): Promise<CheckOutcome> {
   // Taste first: it needs no sources, and a weak idea is not worth fact-checking.
   const solved = rows(
@@ -1046,6 +1054,12 @@ async function checkDraft(
     ...(taste.verdict === 'fix' ? taste.problems : []),
     ...auditProblems(draft),
   ];
+  // Ask once for a harder angle. After that, a good question that plays easier is still worth having.
+  if (firstTry && plan.difficulty === 'Hard' && taste.difficulty && taste.difficulty !== 'Hard') {
+    tasteProblems.push(
+      `This was meant to be Hard but plays as ${taste.difficulty}. Ask about a less famous detail from the sources, or remove the clue that makes it easy. People must still be able to reason towards the answer.`
+    );
+  }
   if (tasteProblems.length > 0) return { reason: 'taste', problems: tasteProblems, final: false };
 
   // Only Wikipedia text can support a quote; web notes are a model's summary.

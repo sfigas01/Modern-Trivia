@@ -7,6 +7,7 @@ import {
   parsePlan,
   pastReviewBlock,
   pickMix,
+  difficultyFromRate,
   readFactResult,
   readOverlap,
   readTasteReviews,
@@ -41,7 +42,7 @@ const goodTaste = {
   natural: true,
   knowable: 4,
   fun: 4,
-  difficulty: 'Medium',
+  correctPercent: 60,
   verdict: 'keep',
   problem: '',
 };
@@ -151,6 +152,30 @@ describe('generateSourcedQuestions', () => {
     expect(questions).toHaveLength(1);
     expect(stats.rewritten).toBe(1);
     expect(calls.filter((c) => c === 'taste')).toHaveLength(2);
+  });
+
+  it('asks once for a harder angle, then keeps a good question that still plays easier', async () => {
+    const { deps } = fakeDeps({
+      plan: () => ({
+        subtopics: [{ subtopic: 'goose', difficulty: 'Hard', articles: ['Widget Museum'] }],
+      }),
+    });
+    const { questions, stats } = await generateSourcedQuestions(input(), deps);
+    expect(stats.rewritten).toBe(1);
+    expect(questions[0].difficulty).toBe('Medium');
+  });
+
+  it('labels difficulty from the expected correct rate', () => {
+    expect([95, 75, 74, 45, 44, 0].map(difficultyFromRate)).toEqual([
+      'Easy',
+      'Easy',
+      'Medium',
+      'Medium',
+      'Hard',
+      'Hard',
+    ]);
+    expect(difficultyFromRate(undefined)).toBeNull();
+    expect(difficultyFromRate(120)).toBeNull();
   });
 
   it('rewrites a draft whose trimmed explanation says almost nothing', async () => {
