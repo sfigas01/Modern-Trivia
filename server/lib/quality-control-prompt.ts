@@ -45,7 +45,7 @@ function toQualityControlPayload(question: Question): QualityControlQuestionPayl
 /** Optional review settings. Omitted, the prompt is unchanged. */
 export interface QualityControlOptions {
   /**
-   * Content strategy v2.2 (STE-309): the audience and US content test replace the GlobalEh
+   * Content strategy v2.2+ (STE-309): the audience and US content test replace the GlobalEh
    * line, FreshPrints uses the 12-24 month window, and theme questions are judged on the theme.
    * Off by default until eval round 6 shows the strategy prompts work.
    */

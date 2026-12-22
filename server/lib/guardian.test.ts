@@ -526,7 +526,10 @@ describe('generateQuestions — content strategy mode (STE-309)', () => {
     const generationPrompt = mockCreate.mock.calls[1][0].messages[1].content as string;
     expect(generationPrompt).toContain('for the theme "90s sitcoms"');
     expect(generationPrompt).toContain('Friends — hook: Everyone has seen it');
-    expect(generationPrompt).toContain('content strategy (strategy-v2.2)');
+    expect(generationPrompt).toContain('content strategy (strategy-v2.3)');
+    // Round 6: hooks leaked into question text as lead-ins. The plan sends them to the reveal.
+    expect(generationPrompt).toContain('Use its hook in the explanation (the reveal)');
+    expect(generationPrompt).toContain('Never copy the hook');
     expect(generationPrompt).toContain('The US content test');
     expect(generationPrompt).toContain('No textbook questions:');
     expect(generationPrompt).toContain('There is no pillar or Canadian share to fill');
@@ -536,7 +539,7 @@ describe('generateQuestions — content strategy mode (STE-309)', () => {
     // The model's best-fit pillar is kept; an invalid one falls back to the pillar argument.
     expect(result.map((q) => q.pillar)).toEqual(['TimeCapsule', 'GlobalEh']);
     expect(result[0].aiAnalysis).toMatchObject({
-      promptVersion: 'strategy-v2.2',
+      promptVersion: 'strategy-v2.3',
       subtopic: 'Friends',
     });
   });
