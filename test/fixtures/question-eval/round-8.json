@@ -1,0 +1,76 @@
+{
+  "schemaVersion": "question-eval-config-v1",
+  "note": "Round 8 (STE-333): the sourced, seeding-style pipeline alone, on five owner-approved topics. The owner reviews every question in an answer-free table, as in STE-328.",
+  "questionsPerThemePerArm": 5,
+  "generationModel": "gpt-5.4-mini",
+  "judgeModel": "gpt-6.1-sol",
+  "verifyModel": "gpt-6.1-sol",
+  "arms": [
+    {
+      "id": "P",
+      "label": "P: Guardian, sourced pipeline",
+      "generator": "guardian-sourced"
+    }
+  ],
+  "themes": [
+    {
+      "id": "gadgets-we-owned",
+      "theme": "Gadgets we all owned, 1995-2010",
+      "pillar": "TimeCapsule",
+      "kind": "standard",
+      "mix": {
+        "easy": 0.4,
+        "hard": 0
+      }
+    },
+    {
+      "id": "viral-videos",
+      "theme": "Viral videos and memes, 2005-2015",
+      "pillar": "TimeCapsule",
+      "kind": "standard",
+      "mix": {
+        "easy": 0.4,
+        "hard": 0
+      }
+    },
+    {
+      "id": "screen-robots",
+      "theme": "Robots, AI and gadgets in movies and TV",
+      "pillar": "GlobalEh",
+      "kind": "standard",
+      "mix": {
+        "easy": 0.4,
+        "hard": 0
+      }
+    },
+    {
+      "id": "pop-groups",
+      "theme": "Pop stars, boy bands and girl groups, 1995-2010",
+      "pillar": "TimeCapsule",
+      "kind": "standard",
+      "mix": {
+        "easy": 0.4,
+        "hard": 0
+      }
+    },
+    {
+      "id": "brand-origins",
+      "theme": "How famous apps and tech brands began",
+      "pillar": "GlobalEh",
+      "kind": "standard",
+      "mix": {
+        "easy": 0,
+        "hard": 0.8
+      },
+      "note": "The owner wants this one as the hard topic."
+    }
+  ],
+  "libraryAnchors": {
+    "source": "server/seed-data.json",
+    "ids": []
+  },
+  "plantedBad": {
+    "source": "test/fixtures/benchmark/cases.json",
+    "ids": []
+  }
+}
