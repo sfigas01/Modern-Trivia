@@ -1,23 +1,45 @@
-import { Switch, Route } from 'wouter';
+import { Suspense, useEffect } from 'react';
+import { Switch, Route, useLocation } from 'wouter';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '@/lib/queryClient';
 import { GameProvider } from '@/lib/store';
 import { Toaster } from '@/components/ui/toaster';
 import { Toaster as Sonner } from 'sonner';
 import Home from '@/pages/Home';
-import Game from '@/pages/Game';
-import HostGame from '@/pages/HostGame';
 import JoinGame from '@/pages/JoinGame';
-import Room from '@/pages/Room';
-import Admin from '@/pages/Admin';
-import AdminDisputes from '@/pages/admin-disputes';
-import AdminSettings from '@/pages/admin-settings';
-import AdminStaging from '@/pages/admin-staging';
-import AdminQuestions from '@/pages/admin-questions';
-import AdminQualitySweep from '@/pages/admin-quality-sweep';
 import NotFound from '@/pages/not-found';
-import Privacy from '@/pages/privacy';
+import { BootScreen } from '@/components/BootScreen';
 import { MULTIPLAYER } from '@/lib/featureFlags';
+import { lazyPage } from '@/lib/lazy-page';
+
+// Home and Join stay in the first download because invite links open them.
+// Every other page downloads when it is needed.
+const Game = lazyPage(() => import('@/pages/Game'));
+const HostGame = lazyPage(() => import('@/pages/HostGame'));
+const Room = lazyPage(() => import('@/pages/Room'));
+const Privacy = lazyPage(() => import('@/pages/privacy'));
+const Admin = lazyPage(() => import('@/pages/Admin'));
+const AdminStaging = lazyPage(() => import('@/pages/admin-staging'));
+const AdminQuestions = lazyPage(() => import('@/pages/admin-questions'));
+const AdminDisputes = lazyPage(() => import('@/pages/admin-disputes'));
+const AdminSettings = lazyPage(() => import('@/pages/admin-settings'));
+const AdminQualitySweep = lazyPage(() => import('@/pages/admin-quality-sweep'));
+
+// Once a page is up, fetch the ones a player is likely to open next, so moving on
+// is instant and a deploy mid-visit can't remove them first. This matters most for
+// Game: a solo setup lives only in memory, so a reload at Start would lose it.
+function usePreloadNextPages() {
+  const [path] = useLocation();
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (MULTIPLAYER && (path === '/' || path.startsWith('/join'))) Room.preload();
+      if (MULTIPLAYER && path === '/') HostGame.preload();
+      if (path === '/') Game.preload();
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [path]);
+}
 
 function Router() {
   return (
@@ -41,11 +63,15 @@ function Router() {
 }
 
 function App() {
+  usePreloadNextPages();
+
   return (
     <QueryClientProvider client={queryClient}>
       <GameProvider>
         <div className="min-h-screen bg-background text-foreground font-sans selection:bg-primary selection:text-primary-foreground">
-          <Router />
+          <Suspense fallback={<BootScreen />}>
+            <Router />
+          </Suspense>
           <Toaster />
           <Sonner theme="dark" />
         </div>

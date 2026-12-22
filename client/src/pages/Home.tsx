@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MULTIPLAYER, PIXEL_UI } from '@/lib/featureFlags';
-import { roomCodeSchema } from '@shared/models/rooms';
+import { isRoomCode } from '@/lib/room-code';
 
 // The pixel redesign (STE-128) loads as its own chunk, so its styles and
 // fonts are only fetched when VITE_PIXEL_UI is on.
@@ -77,7 +77,7 @@ function useRejoinableSession(enabled: boolean): RoomSession | null {
 
 function getInviteCode(): string | null {
   const code = new URLSearchParams(window.location.search).get('code')?.trim().toUpperCase();
-  return code && roomCodeSchema.safeParse(code).success ? code : null;
+  return code && isRoomCode(code) ? code : null;
 }
 
 export default function Home() {

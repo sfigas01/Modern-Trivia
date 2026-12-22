@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { useLocation, useParams } from 'wouter';
 import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { roomCodeSchema, type JoinRoomRequest, type JoinRoomResponse } from '@shared/models/rooms';
+import type { JoinRoomRequest, JoinRoomResponse } from '@shared/models/rooms';
 
 import { getGuestSeenIds } from '@/lib/guest-seen';
 import { getStableGuestSubjectId } from '@/lib/guest-subject';
+import { isRoomCode } from '@/lib/room-code';
 import { saveRoomSession } from '@/lib/room-session';
 
 async function joinRoom(code: string, body: JoinRoomRequest): Promise<JoinRoomResponse> {
@@ -43,7 +44,7 @@ export function useJoinGame() {
       .toUpperCase()
   );
   const [code, setCode] = useState(initialCode);
-  const isPrefilled = roomCodeSchema.safeParse(initialCode).success;
+  const isPrefilled = isRoomCode(initialCode);
   const [nickname, setNickname] = useState('');
 
   const joinRoomMutation = useMutation({
@@ -59,7 +60,7 @@ export function useJoinGame() {
 
   const trimmedNickname = nickname.trim();
   const isNicknameValid = trimmedNickname.length > 0;
-  const isCodeValid = roomCodeSchema.safeParse(code).success;
+  const isCodeValid = isRoomCode(code);
 
   const handleCodeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setCode(e.target.value.toUpperCase());

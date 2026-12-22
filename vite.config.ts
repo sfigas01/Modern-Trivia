@@ -3,9 +3,10 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'path';
 import { metaImagesPlugin } from './vite-plugin-meta-images';
+import { lateStylesPlugin } from './vite-plugin-late-styles';
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), metaImagesPlugin()],
+  plugins: [react(), tailwindcss(), metaImagesPlugin(), lateStylesPlugin()],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, 'client', 'src'),
