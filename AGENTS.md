@@ -15,7 +15,7 @@ Multiple agents work on this repo (Claude Code, Codex, Antigravity). Expect unco
 Linear (Modern Trivia project) is the source of truth for priorities, status, and context. All agents must keep it current.
 
 1. **Before starting work:** Read the full issue description and comments for context. Check that no one else is already working on it (status should not be `In Progress`).
-2. **When starting work:** Move the issue to `In Progress`.
+2. **When starting work:** Move the issue to `In Progress`, and comment your branch name on the issue (for example "Working on branch `claude/xyz`"). Cloud sessions use random branch names, so Linear can't link the branch to the issue until a PR opens; the comment lets other agents find the work.
 3. **When opening a PR:** Move the issue to `In Review`. Include the Linear issue ID (e.g., `STE-XX`) in the PR title or description.
 4. **When work is blocked or paused:** Comment on the issue explaining why, so other agents and the user have context.
 5. Do not assume a static priority unless explicitly reflected in Linear.
@@ -121,7 +121,10 @@ These rules apply whenever two or more agent sessions (Claude, Codex, or any com
    ```
 5. **Sync before opening or merging a PR.** Before opening a PR, and again immediately before merging, pull latest main into the branch and resolve any conflicts. Do not merge a PR whose branch has not been updated against current main.
 6. **Merge PRs one at a time — never simultaneously.** When multiple parallel sessions finish, merge them sequentially. After each merge, every remaining open PR branch must pull the updated main before that PR is reviewed or merged.
-7. **Flag file-level conflict risk before starting.** If a new session's issue is likely to touch the same files as another currently in-progress session, stop and flag this to the user before starting work. Parallel sessions should target different areas of the codebase where possible (e.g. one API, one client).
+7. **Check for overlapping work before starting.** Other agents and Claude Code projects work on this repo at the same time and can't see your session. Before writing code for an issue:
+   - In Linear, check the issue isn't already `In Progress` or `In Review`, and read its comments for a branch name.
+   - Run `npm run check:overlap -- --issue STE-XX --files <paths you plan to touch>` (directories work too). It lists open PRs and branches pushed in the last 14 days with commits not on `main`, from any agent, and flags any that share your files or issue. It is read-only and needs the GitHub CLI.
+   - If it reports `OVERLAP FOUND` (exit code 1), stop and tell the user which PR or branch overlaps and on which files, before starting work. Parallel sessions should target different areas of the codebase where possible (e.g. one API, one client).
 
 ## Deployment (Railway)
 
