@@ -31,11 +31,21 @@ import { client, loadEnvLocal, parseFlags, writePrivate } from './admin-api';
 
 const LOG_ROOT = path.join(process.cwd(), 'reports', 'load-questions');
 
+function readJson(file: string): unknown {
+  const raw = readFileSync(file, 'utf8');
+  try {
+    return JSON.parse(raw);
+  } catch {
+    // JSON.parse's own message quotes the file, and so an answer.
+    throw new Error('The batch file is not valid JSON. Nothing was written.');
+  }
+}
+
 async function main(): Promise<void> {
   const flags = parseFlags(process.argv.slice(2));
   const file = flags.get('batch-file');
   if (typeof file !== 'string') throw new Error('Pass --batch-file <batch.json>.');
-  const parsed = loadBatchSchema.safeParse(JSON.parse(readFileSync(file, 'utf8')));
+  const parsed = loadBatchSchema.safeParse(readJson(file));
   if (!parsed.success) {
     // Paths and codes only: a full message can repeat the value, and so an answer.
     for (const i of parsed.error.issues) console.error(`  problem: ${i.path.join('.')} ${i.code}`);
