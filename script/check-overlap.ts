@@ -22,10 +22,14 @@
 import { execFileSync } from 'child_process';
 
 import {
+  changedPaths,
   extractIssueIds,
   findOverlaps,
   isRecent,
   renderReport,
+  staleReason,
+  type ChangedFile,
+  type ClosedPull,
   type WorkItem,
 } from '../server/lib/overlap-check';
 
@@ -96,13 +100,14 @@ interface PullSummary {
   merged_at: string | null;
   updated_at: string;
   user: { login: string } | null;
-  head: { ref: string; repo: { full_name: string } | null };
+  head: { ref: string; sha: string; repo: { full_name: string } | null };
 }
 
 interface CompareResult {
   ahead_by: number;
-  files?: Array<{ filename: string }>;
+  files?: ChangedFile[];
   commits: Array<{
+    sha: string;
     author: { login: string } | null;
     commit: {
       message: string;
@@ -131,9 +136,7 @@ function main(): number {
   for (const pr of openPulls) {
     prHeads.add(pr.head.ref);
     if (pr.head.ref === self) continue;
-    const files = ghAll<{ filename: string }>(`repos/${repo}/pulls/${pr.number}/files`).map(
-      (f) => f.filename
-    );
+    const files = changedPaths(ghAll<ChangedFile>(`repos/${repo}/pulls/${pr.number}/files`));
     items.push({
       kind: 'pr',
       ref: pr.head.ref,
@@ -155,12 +158,12 @@ function main(): number {
     const lastActivity = latest.commit.committer?.date ?? null;
     if (!isRecent(lastActivity, now, days)) continue;
 
-    const closed = gh<PullSummary[]>(
-      `repos/${repo}/pulls?state=closed&head=${encodeURIComponent(`${owner}:${name}`)}&per_page=1`
+    // Up to 10 closed PRs from this branch: one of them must cover the current tip for the
+    // branch to count as leftover (commits pushed after a merged PR are new work).
+    const closed = gh<ClosedPull[]>(
+      `repos/${repo}/pulls?state=closed&head=${encodeURIComponent(`${owner}:${name}`)}&per_page=10`
     );
-    const stale = closed[0]
-      ? `PR #${closed[0].number} ${closed[0].merged_at ? 'merged' : 'closed'}`
-      : undefined;
+    const stale = staleReason(closed, latest.sha ?? null);
 
     items.push({
       kind: 'branch',
@@ -169,7 +172,7 @@ function main(): number {
       author: latest.author?.login ?? latest.commit.author?.name ?? null,
       lastActivity,
       issues: extractIssueIds(name, ...cmp.commits.map((c) => c.commit.message)),
-      files: (cmp.files ?? []).map((f) => f.filename),
+      files: changedPaths(cmp.files ?? []),
       stale,
     });
   }

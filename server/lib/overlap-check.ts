@@ -58,6 +58,41 @@ export function extractIssueIds(...texts: Array<string | null | undefined>): str
   return Array.from(seen);
 }
 
+/** A changed file as GitHub reports it; a rename also carries its old path. */
+export interface ChangedFile {
+  filename: string;
+  previous_filename?: string;
+}
+
+/** Every path a change touches: both sides of a rename count, so either path overlaps. */
+export function changedPaths(files: ChangedFile[]): string[] {
+  const paths = new Set<string>();
+  for (const f of files) {
+    paths.add(f.filename);
+    if (f.previous_filename) paths.add(f.previous_filename);
+  }
+  return Array.from(paths);
+}
+
+/** A closed or merged PR from the same branch, as GitHub reports it. */
+export interface ClosedPull {
+  number: number;
+  merged_at: string | null;
+  head: { sha: string };
+}
+
+/**
+ * Why a branch is leftover, or undefined when it isn't. A closed or merged PR only proves the
+ * branch is leftover when it covers the branch's current tip; commits pushed after that PR are
+ * new work and must still be checked.
+ */
+export function staleReason(closed: ClosedPull[], tipSha: string | null): string | undefined {
+  if (!tipSha) return undefined;
+  const covering = closed.find((pr) => pr.head.sha === tipSha);
+  if (!covering) return undefined;
+  return `PR #${covering.number} ${covering.merged_at ? 'merged' : 'closed'}`;
+}
+
 /** Repo-relative path with no leading "./" or "/" and no trailing "/". */
 export function normalizePath(p: string): string {
   return p

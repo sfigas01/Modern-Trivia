@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  changedPaths,
   extractIssueIds,
   findOverlaps,
   isRecent,
   normalizePath,
   pathMatches,
   renderReport,
+  staleReason,
   type WorkItem,
 } from './overlap-check';
 
@@ -142,5 +144,39 @@ describe('renderReport', () => {
     const report = renderReport(items, { files: [], issues: [] }, [], { days: 14 });
     expect(report).toContain('Pass --files <paths> and/or --issue STE-XX');
     expect(report).toContain('Active work: 1');
+  });
+});
+
+describe('changedPaths', () => {
+  it('keeps both sides of a rename, so the old path still overlaps', () => {
+    const paths = changedPaths([
+      { filename: 'server/new.ts', previous_filename: 'server/old.ts' },
+      { filename: 'shared/schema.ts' },
+    ]);
+    expect(paths).toEqual(['server/new.ts', 'server/old.ts', 'shared/schema.ts']);
+    const overlaps = findOverlaps([item({ files: paths })], {
+      files: ['server/old.ts'],
+      issues: [],
+    });
+    expect(overlaps).toHaveLength(1);
+  });
+});
+
+describe('staleReason', () => {
+  const merged = { number: 41, merged_at: '2026-12-01T00:00:00Z', head: { sha: 'aaa' } };
+  const closed = { number: 42, merged_at: null, head: { sha: 'bbb' } };
+
+  it('marks the branch leftover only when a closed PR covers its current tip', () => {
+    expect(staleReason([merged], 'aaa')).toBe('PR #41 merged');
+    expect(staleReason([merged, closed], 'bbb')).toBe('PR #42 closed');
+  });
+
+  it('keeps the branch active when commits were pushed after the old PR', () => {
+    expect(staleReason([merged], 'ccc')).toBeUndefined();
+  });
+
+  it('keeps the branch active when there is no closed PR or no tip', () => {
+    expect(staleReason([], 'aaa')).toBeUndefined();
+    expect(staleReason([merged], null)).toBeUndefined();
   });
 });
