@@ -50,3 +50,29 @@ Editing a question that has a stored Wikipedia check marks that check `edited_af
 | `server/lib/apply-decisions.ts`      | Pure logic: plan schema, edit planning, undo, batching, answer-free summary, read-back check |
 | `server/lib/apply-decisions.test.ts` | Unit tests                                                                                   |
 | `script/apply-decisions.ts`          | CLI: production reads and logged PATCH writes, undo log, retries                             |
+
+# Loading new questions (STE-333)
+
+`npm run load:questions` adds new, owner-approved questions to production with the same safety steps. `apply:decisions` can only change questions that already exist.
+
+```sh
+npm run load:questions -- --batch-file <batch.json>                    # dry run
+npm run load:questions -- --batch-file <batch.json> --apply --limit 5  # first 5 only
+npm run load:questions -- --batch-file <batch.json> --apply            # the rest
+npm run apply:decisions -- --undo <loaded-….jsonl> --apply             # take a run out of play
+```
+
+- **Dry run by default.** The summary shows rows, ids, categories and levels, never question text or answers.
+- **Refuses the whole batch** if a question fails the schema or has a high-severity quality finding, if its text is already in the library, or if its id belongs to a different question.
+- **Safe to rerun.** Each question carries a fixed id, so questions already loaded are skipped.
+- **Small batches, read back.** 5 first, then 20 at a time. It stops if a question doesn't read back as sent.
+- **Undo never deletes.** The log works with `apply:decisions --undo`, which sets the loaded questions to `rejected`.
+
+The batch file is a JSON array of `{ "row": "1", "question": { …full question, with a UUID "id" and "status": "approved" } }`. It contains answers, so keep it in the gitignored `reports/` folder with `WITH-ANSWERS` in its name.
+
+| File                                | Purpose                                                  |
+| ----------------------------------- | -------------------------------------------------------- |
+| `server/lib/load-questions.ts`      | Pure logic: batch schema, checks, summary, read-back     |
+| `server/lib/load-questions.test.ts` | Unit tests                                               |
+| `script/load-questions.ts`          | CLI: production reads and writes, undo log               |
+| `script/admin-api.ts`               | Admin API access shared with `script/apply-decisions.ts` |
