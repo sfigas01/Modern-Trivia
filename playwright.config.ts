@@ -31,6 +31,9 @@ export default defineConfig({
       // Enable themed games for the theme-rounds E2E (STE-167). Additive: rooms
       // created without a theme still take the unchanged flow.
       VITE_THEME_ROUNDS: 'true',
+      // Enable pub mode for the host and join E2E (STE-338). Additive: hosting
+      // still starts on the turn-based game.
+      VITE_PUB_MODE: 'true',
     },
   },
 });
