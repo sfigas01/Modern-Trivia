@@ -158,4 +158,13 @@ describe('openPubStream', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(onDrop).not.toHaveBeenCalled();
   });
+
+  it('stays stopped when closed as soon as a drop is reported', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    const stream = open();
+    onDrop.mockImplementation(() => stream.close());
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(onDrop).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
