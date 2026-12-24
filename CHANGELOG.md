@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Pub mode** — up to 20 people answer the same question at once on their phones, with speed scoring, late joining and an optional shared screen for a laptop or TV. (STE-215)
+- **Exit button in pub mode** — players can leave at any point and rejoin with their score, and the host can end the game for everyone. (STE-345)
+
+### Fixed
+
+- **Pub mode questions reaching phones late** — updates no longer wait in the phone's browser, and countdowns match on every device. (STE-345)
 
 ## [v0.11.0] - 2026-09-30
 

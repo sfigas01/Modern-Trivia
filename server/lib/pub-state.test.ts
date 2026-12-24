@@ -222,6 +222,26 @@ describe('PubStreams', () => {
     expect(screen.res.writableEnded).toBe(false);
   });
 
+  // Safari can hold a small message back until more data arrives (STE-345).
+  it('follows each snapshot with comments that push it out, until the stream closes', async () => {
+    vi.useFakeTimers();
+    try {
+      const streams = new PubStreams();
+      const { res } = open(streams, ANA);
+      const comments = () => res.text.match(/^: +$/gm)?.length ?? 0;
+      streams.send(state('LOBBY'), now);
+      expect(comments()).toBe(0);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(comments()).toBe(1);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(comments()).toBe(2);
+      res.destroy();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('drops a connection that has stopped reading', () => {
     const streams = new PubStreams();
     const { res } = open(streams, ANA);

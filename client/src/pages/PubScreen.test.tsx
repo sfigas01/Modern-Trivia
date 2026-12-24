@@ -16,7 +16,9 @@ const AS_SCREEN = { viewer: null };
 
 let streams: ReturnType<typeof fakeStream>[];
 let refusal: Response | null;
-const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+  // Checks for a late stream are covered in PubRoom.test.tsx.
+  if (url.endsWith('/state')) return new Promise<Response>(() => {});
   if (refusal) return refusal;
   const stream = fakeStream(init.signal);
   streams.push(stream);

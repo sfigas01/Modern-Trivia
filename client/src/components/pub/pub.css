@@ -15,6 +15,12 @@
   overflow-wrap: anywhere;
 }
 
+/* ---------- Exit ---------- */
+.tc-pub-exit {
+  display: flex;
+  justify-content: flex-end;
+}
+
 /* ---------- Time left ---------- */
 .tc-pub-time {
   flex: 1 1 auto;

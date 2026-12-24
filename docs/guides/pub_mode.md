@@ -22,10 +22,19 @@ To switch it off, remove the variable and redeploy. No data changes are needed. 
 - **Shared Wi-Fi:** players in a room have their own request limits, but opening the page and joining don't. Those share 100 requests a minute for each internet address, and each phone uses about 3. A full room of 20 joining within one minute uses about 65; two full rooms on one Wi-Fi joining in the same minute would go over, and the phones refused can try again a minute later.
 - **Restarts and deploys:** the game's deadlines are saved in the database, so a game carries on after a restart. Phones and the shared screen reconnect by themselves. A question's clock keeps running meanwhile, so avoid merging to `main` during a real game.
 - **The host leaves:** the game keeps running, but nobody takes over. A lobby or a paused game waits for the host to come back on the same phone.
+- **Leaving:** every phone has an **Exit** button until the final results. A player who leaves keeps their score and can come back with "Rejoin game" on the home page. Questions stop waiting for them after 20 seconds. The host can also end the game for everyone from there.
 - **One copy of the app:** live updates are sent from the server's memory, so the service must stay at one replica.
+
+## Keeping devices in step
+
+Some browsers, mainly on iPhones, can hold a small live update back until more data arrives (STE-345). Three things keep every device together:
+
+- The server sends a few padding comments in the second after each update, which push a held update out.
+- Each update carries the server's time (`sentAt`). A phone uses its fastest delivery so far to work out how late an update is, and takes that off the countdown. It never relies on the phone's own clock being right.
+- If a step should have ended and nothing has arrived, or updates have been arriving over a second late, the page asks for `GET /api/rooms/CODE/pub/state`, an ordinary request with the same contents as the stream.
 
 ## Tests
 
-- `e2e/pub-mode.spec.ts` plays two whole games in browsers: one with a late joiner, a dropped phone and an accepted answer, and one with 20 phones on one address. To run it against `preview`, see [E2E testing](e2e_testing.md#running-against-preview).
+- `e2e/pub-mode.spec.ts` plays two whole games in browsers: one with a late joiner, a dropped phone and an accepted answer, and one with 20 phones on one address. A third, shorter game checks that every device shows each question within a second of the others, including a simulated phone that holds updates back, and that a player can leave and return. To run it against `preview`, see [E2E testing](e2e_testing.md#running-against-preview).
 - `e2e/pub-server.spec.ts`, `pub-host-join.spec.ts`, `pub-rejoin.spec.ts` and `pub-screen.spec.ts` cover the parts.
 - `server/routes.pub.postgres.test.ts` covers rules and edge cases. CI skips it because it needs `THEME_RELIABILITY_MIGRATION_TEST_DATABASE_URL`.

@@ -13,6 +13,7 @@ import {
   pixelButtonClass,
 } from '@/components/pixel/Pixel';
 import { PixelLoading } from '@/components/pixel/Game';
+import { PubExit } from './PubExit';
 import { PubHostBar, PubHostMenu } from './PubHostControls';
 import { PubQuestion } from './PubQuestion';
 import { PubFinalResults, PubGetReady, PubLeaderboard, PubLobby, PubReveal } from './PubSteps';
@@ -64,7 +65,8 @@ export default function PubRoom({ code, session }: { code: string; session: Room
     </div>
   );
   const { receivedAt } = received;
-  const isHost = snapshot.viewer?.isHost;
+  const isHost = snapshot.viewer?.isHost === true;
+  const exit = <PubExit isHost={isHost} end={room.end} />;
   const timedSnapshot = 'timer' in snapshot ? snapshot : null;
 
   return (
@@ -76,11 +78,13 @@ export default function PubRoom({ code, session }: { code: string; session: Room
           snapshot={snapshot}
           receivedAt={receivedAt}
           banner={banner}
+          exit={exit}
           onOpenHostMenu={() => setIsHostMenuOpen(true)}
         />
       ) : (
         <>
           {banner}
+          {snapshot.step !== 'FINAL_RESULTS' && <div className="tc-pub-exit">{exit}</div>}
           {snapshot.step === 'LOBBY' && <PubLobby room={room} snapshot={snapshot} />}
           {snapshot.step === 'GET_READY' && (
             <PubGetReady snapshot={snapshot} receivedAt={receivedAt} />

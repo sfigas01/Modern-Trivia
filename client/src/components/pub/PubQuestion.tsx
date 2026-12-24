@@ -15,6 +15,7 @@ export interface PubQuestionProps {
   snapshot: Extract<PubSnapshot, { step: 'QUESTION' }>;
   receivedAt: number;
   banner: ReactNode;
+  exit: ReactNode;
   onOpenHostMenu: () => void;
 }
 
@@ -24,6 +25,7 @@ export function PubQuestion({
   snapshot,
   receivedAt,
   banner,
+  exit,
   onOpenHostMenu,
 }: PubQuestionProps) {
   const { answer } = room;
@@ -69,6 +71,7 @@ export function PubQuestion({
             Host
           </PixelButton>
         )}
+        {exit}
       </div>
 
       <div className="tc-pub-play__question">

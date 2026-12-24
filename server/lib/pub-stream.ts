@@ -11,6 +11,11 @@ export const PUB_MAX_SCREENS = 20;
 // A connection this far behind has stopped reading. It is dropped to save memory.
 const MAX_UNSENT_BYTES = 1_000_000;
 const CLOSE_TIMEOUT_MS = 1_000;
+// Safari can hold back a small message until more data arrives (STE-345), which
+// showed questions on iPhones long after other screens. So a comment, which viewers
+// ignore, follows each snapshot to push it out.
+const FLUSH_DELAYS_MS = [100, 400, 1_000];
+const FLUSH_TEXT = `: ${' '.repeat(1_024)}\n\n`;
 
 interface Stream {
   res: Response;
@@ -18,6 +23,7 @@ interface Stream {
   // Null for a shared screen.
   playerId: string | null;
   sentSignature: string | null;
+  flushTimers: NodeJS.Timeout[];
 }
 
 export class PubStreams {
@@ -30,10 +36,11 @@ export class PubStreams {
 
   /** Starts a stream. It gets its first snapshot from the next `send`. */
   open(res: Response, roomId: string, playerId: string | null, onClose: () => void): void {
-    const stream: Stream = { res, roomId, playerId, sentSignature: null };
+    const stream: Stream = { res, roomId, playerId, sentSignature: null, flushTimers: [] };
     this.streams.add(stream);
     res.on('close', () => {
       this.streams.delete(stream);
+      stream.flushTimers.forEach(clearTimeout);
       onClose();
     });
     // A write to a phone that has gone fails; 'close' then follows.
@@ -42,6 +49,8 @@ export class PubStreams {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache, no-transform',
       'X-Accel-Buffering': 'no',
+      // Stops browsers from holding the first bytes back to guess the type.
+      'X-Content-Type-Options': 'nosniff',
       // Lets the socket close with the stream, so shutdown doesn't wait for it.
       Connection: 'close',
     });
@@ -80,6 +89,7 @@ export class PubStreams {
       const snapshot = buildPubSnapshot(state, stream.playerId, this.hasPlayer, now);
       this.write(stream, `event: snapshot\ndata: ${JSON.stringify(snapshot)}\n\n`);
       stream.sentSignature = signature;
+      this.flushSoon(stream);
     }
   }
 
@@ -110,6 +120,14 @@ export class PubStreams {
 
   private inRoom(roomId: string): Stream[] {
     return Array.from(this.streams).filter((stream) => stream.roomId === roomId);
+  }
+
+  private flushSoon(stream: Stream): void {
+    // A newer snapshot has already pushed out the one before it.
+    stream.flushTimers.forEach(clearTimeout);
+    stream.flushTimers = FLUSH_DELAYS_MS.map((delayMs) =>
+      setTimeout(() => this.write(stream, FLUSH_TEXT), delayMs)
+    );
   }
 
   private write({ res }: Stream, text: string): void {
