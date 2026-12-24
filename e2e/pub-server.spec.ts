@@ -73,8 +73,8 @@ test('plays a pub game through every server route', async ({ request, baseURL })
   await expect.poll(() => rudePhone.closed).toBe(true);
 
   expect((await post(`${code}/pub/start`, {}, hostToken)).body.snapshot.step).toBe('GET_READY');
-  // Nobody touches it: the server's clock opens the question after 3 seconds.
-  await expect.poll(() => screen.latest()?.step, { timeout: 5_000 }).toBe('QUESTION');
+  // Nobody touches it: the server's clock opens the question to answers after 10 seconds.
+  await expect.poll(() => screen.latest()?.step, { timeout: 12_000 }).toBe('QUESTION');
 
   const paused = await post(`${code}/pub/pause`, { paused: true }, hostToken);
   expect(paused.body.snapshot.timer.paused).toBe(true);
@@ -87,14 +87,15 @@ test('plays a pub game through every server route', async ({ request, baseURL })
     lockedIn: true,
   });
   for (const viewer of [screen, hostPhone, anaPhone]) {
-    expect(viewer.raw).not.toMatch(/"(answer|explanation|verdict|score|correctCount)"/);
+    expect(viewer.raw).not.toMatch(/"(answer|explanation|verdict|score|correctPlayerIds)"/);
   }
 
   // Everyone connected has answered, so the reveal comes early.
   await post(`${code}/pub/answer`, answer, hostToken);
   await expect.poll(() => anaPhone.latest()?.step).toBe('REVEAL');
   const accepted = await post(`${code}/pub/accept-answer`, answer, hostToken);
-  expect(accepted.body.snapshot).toMatchObject({ correctCount: 2, wrongAnswerGroups: [] });
+  expect(accepted.body.snapshot.correctPlayerIds).toHaveLength(2);
+  expect(accepted.body.snapshot.wrongAnswerGroups).toEqual([]);
 
   const skipped = await post(`${code}/pub/skip`, { step: 'REVEAL', questionIndex: 0 }, hostToken);
   expect(skipped.body.snapshot).toMatchObject({ step: 'GET_READY', questionIndex: 1 });
@@ -105,5 +106,10 @@ test('plays a pub game through every server route', async ({ request, baseURL })
     standings: [{ correctCount: 1 }, { correctCount: 1 }],
   });
   await expect.poll(() => screen.latest()?.step).toBe('FINAL_RESULTS');
+
+  const setup = { categories: ['Sports'], questionCount: 20 };
+  const again = await post(`${code}/pub/new-game`, setup, hostToken);
+  expect(again.body.snapshot).toMatchObject({ step: 'LOBBY', ...setup });
+  await expect.poll(() => anaPhone.latest()?.step).toBe('LOBBY');
   for (const viewer of [screen, hostPhone, anaPhone]) await viewer.stop();
 });

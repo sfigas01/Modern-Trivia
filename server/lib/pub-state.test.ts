@@ -84,7 +84,7 @@ describe('buildPubSnapshot', () => {
       for (const viewer of [null, HOST, ANA]) {
         const text = JSON.stringify(buildPubSnapshot(state(step), viewer, online, now));
         expect(text).not.toMatch(/hidden|typed guess|correct|score|verdict/i);
-        if (step !== 'QUESTION') expect(text).not.toContain('What is it?');
+        if (step === 'LOBBY') expect(text).not.toContain('What is it?');
       }
     }
   );
@@ -92,7 +92,7 @@ describe('buildPubSnapshot', () => {
   it('shows wrong answers to the host only', () => {
     const view = (viewer: string | null) => buildPubSnapshot(state('REVEAL'), viewer, online, now);
     expect(view(HOST)).toMatchObject({
-      correctCount: 1,
+      correctPlayerIds: [HOST],
       wrongAnswerGroups: [{ answer: 'Typed guess', playerIds: [ANA] }],
     });
     expect(view(ANA)).toMatchObject({ wrongAnswerGroups: null, myStanding: { rank: 2 } });

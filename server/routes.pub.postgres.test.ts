@@ -263,7 +263,7 @@ describe.runIf(Boolean(adminUrl))('pub mode on PostgreSQL', () => {
     await hostPhone.waitFor('REVEAL', 0);
     expect(hostPhone.last).toMatchObject({
       question: { answer: ANSWER, explanation: EXPLANATION },
-      correctCount: 1,
+      correctPlayerIds: [ben.playerId],
       wrongAnswerGroups: [{ answer: 'wrong', playerIds: [ana.playerId, host.playerId] }],
     });
     await anaPhone.waitFor('REVEAL', 0);
@@ -275,7 +275,8 @@ describe.runIf(Boolean(adminUrl))('pub mode on PostgreSQL', () => {
     const accept = () =>
       post(`${code}/pub/accept-answer`, { questionId: question.id, answer: 'WRONG' }, host.token);
     const accepted = await accept();
-    expect(accepted.body.snapshot).toMatchObject({ correctCount: 3, wrongAnswerGroups: [] });
+    expect(accepted.body.snapshot.correctPlayerIds).toHaveLength(3);
+    expect(accepted.body.snapshot.wrongAnswerGroups).toEqual([]);
     await vi.waitFor(() =>
       expect(anaPhone.last.myResult).toMatchObject({ verdict: 'CORRECT', points: 200 })
     );
@@ -299,8 +300,11 @@ describe.runIf(Boolean(adminUrl))('pub mode on PostgreSQL', () => {
     const screen = await new Watcher(code).open();
     await post(`${code}/pub/start`, {}, host.token);
 
-    // The real 3 seconds, without anyone doing anything.
-    await screen.waitFor('QUESTION', 0, 4_000);
+    // Time to read the question passes without anyone doing anything.
+    expect((await screen.waitFor('GET_READY', 0)).question.question).toBeTruthy();
+    await expireStep(code);
+    await servers[0].clock.update((await roomIdOf(code))!);
+    await screen.waitFor('QUESTION', 0);
 
     for (let index = 0; index < 5; index++) {
       if (index > 0) await openQuestion(code, host, index);
@@ -398,6 +402,68 @@ describe.runIf(Boolean(adminUrl))('pub mode on PostgreSQL', () => {
     expect((await remove(host.playerId)).status).toBe(409);
   });
 
+  it('waits at the reveal until the host moves on', async () => {
+    await startServer();
+    const { code, host } = await createGame(['Ana']);
+    await post(`${code}/pub/start`, {}, host.token);
+    await openQuestion(code, host);
+    await post(`${code}/pub/skip`, { step: 'QUESTION', questionIndex: 0 }, host.token);
+    const { rows } = await pool.query(
+      `SELECT step, step_deadline_at FROM pub_games JOIN rooms ON id = room_id WHERE code = $1`,
+      [code]
+    );
+    expect(rows).toEqual([{ step: 'REVEAL', step_deadline_at: null }]);
+    expect((await post(`${code}/pub/pause`, { paused: true }, host.token)).status).toBe(409);
+  });
+
+  it('plays another game with the same people and new categories', async () => {
+    await startServer();
+    const { code, host, players } = await createGame(['Ana']);
+    const [ana] = players;
+    const setup = { categories: ['Sports'], questionCount: 10 };
+    const newGame = (token: string) => post(`${code}/pub/new-game`, setup, token);
+    const playOne = async (everyone: Player[]) => {
+      expect((await post(`${code}/pub/start`, {}, host.token)).status).toBe(200);
+      const { question } = await openQuestion(code, host);
+      for (const { token } of everyone) {
+        const body = { questionId: question.id, answer: 'close' };
+        expect((await post(`${code}/pub/answer`, body, token)).status).toBe(200);
+      }
+      await phone.waitFor('REVEAL', 0);
+      const accepted = await post(
+        `${code}/pub/accept-answer`,
+        { questionId: question.id, answer: 'close' },
+        host.token
+      );
+      expect(accepted.status).toBe(200);
+      return question.id as string;
+    };
+    const phone = await new Watcher(code, ana.token).open();
+    await new Watcher(code, host.token).open();
+
+    const first = await playOne([host, ana]);
+    expect((await newGame(host.token)).status).toBe(409);
+    await post(`${code}/pub/end`, {}, host.token);
+    expect(await post(`${code}/pub/join`, { nickname: 'Late' })).toMatchObject({ status: 409 });
+    expect((await newGame(ana.token)).status).toBe(403);
+    const reopened = await newGame(host.token);
+    expect(reopened.body.snapshot).toMatchObject({ step: 'LOBBY', ...setup });
+
+    // The same phone is still in, and more people can join.
+    await phone.waitFor('LOBBY');
+    const late = await post(`${code}/pub/join`, { nickname: 'Late' });
+    expect(late.status).toBe(200);
+
+    // Accepting an answer to the first question works again in the second game.
+    expect(await playOne([host, ana, late.body as Player])).not.toBe(first);
+    const ended = await post(`${code}/pub/end`, {}, host.token);
+    expect(ended.body.snapshot.standings).toMatchObject([
+      { correctCount: 1 },
+      { correctCount: 1 },
+      { correctCount: 1 },
+    ]);
+  });
+
   it('gives the current state on request, with the same limits as the stream', async () => {
     await startServer();
     const { code, host, players } = await createGame(['Ana']);
@@ -470,7 +536,8 @@ describe.runIf(Boolean(adminUrl))('pub mode on PostgreSQL', () => {
     expect(replies.filter(({ status }) => status === 200)).toHaveLength(20);
     expect(replies.filter(({ status }) => status === 409)).toHaveLength(20);
     await hostPhone.waitFor('REVEAL', 0);
-    expect(hostPhone.last).toMatchObject({ correctCount: 20, myStanding: null });
+    expect(hostPhone.last.correctPlayerIds).toHaveLength(20);
+    expect(hostPhone.last.myStanding).toBeNull();
     for (const phone of phones) {
       await phone.waitFor('REVEAL', 0);
       const versions = phone.snapshots.map(({ version }) => version);
@@ -529,6 +596,7 @@ describe.runIf(Boolean(adminUrl))('pub mode on PostgreSQL', () => {
       'skip',
       'end',
       'accept-answer',
+      'new-game',
       'remove-player',
     ]) {
       // The mode comes before the token and the body.

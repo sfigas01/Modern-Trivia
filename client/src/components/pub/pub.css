@@ -30,6 +30,9 @@
   border: 3px solid var(--tc-ink);
   box-shadow: 3px 3px 0 var(--tc-ink);
 }
+.tc-column > .tc-pub-time {
+  flex: none;
+}
 .tc-pub-time__label {
   margin: 0 0 8px;
   text-align: center;
@@ -48,15 +51,12 @@
   background: var(--tc-coin-300);
 }
 
-/* ---------- Get ready, and the final results title ---------- */
+/* ---------- Final results title ---------- */
 .tc-pub-ready {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 24px;
-}
-.tc-pub-ready .tc-pub-time {
-  align-self: stretch;
 }
 
 /* ---------- Question ----------
@@ -164,6 +164,13 @@
   line-height: 1.4;
   text-transform: uppercase;
   text-shadow: 2px 2px 0 var(--tc-ink);
+}
+.tc-pub-correct {
+  margin: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+  font-size: 24px;
+  line-height: 1.1;
 }
 .tc-pub-rank {
   padding: 20px 16px;

@@ -14,10 +14,11 @@ import type {
 
 export const PUB_MAX_POINTS: Record<Difficulty, number> = { Easy: 100, Medium: 200, Hard: 300 };
 
+// Steps not listed have no timer. The reveal waits for the host (STE-346).
 export const PUB_STEP_DURATION_MS = {
-  GET_READY: 3_000,
+  // Reading time: the question is up, but nobody can answer yet.
+  GET_READY: 10_000,
   QUESTION: 30_000,
-  REVEAL: 8_000,
   LEADERBOARD: 10_000,
 } as const;
 
@@ -63,7 +64,7 @@ export function gradePubAnswer(
 
 // --- Steps and clock ---
 
-function isTimedStep(step: PubStep): step is TimedPubStep {
+export function isTimedStep(step: PubStep): step is TimedPubStep {
   return step in PUB_STEP_DURATION_MS;
 }
 

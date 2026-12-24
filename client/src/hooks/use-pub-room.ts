@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import type {
   AcceptPubAnswerRequest,
   EndPubGameRequest,
+  NewPubGameRequest,
   PausePubGameRequest,
   PubActionResponse,
   PubSnapshot,
@@ -51,7 +52,6 @@ function isOlder(a: PubSnapshot, b: PubSnapshot): boolean {
 
 /** How long after `received` to ask for the state, or null to rely on the stream. */
 function checkDelayMs({ snapshot, receivedAt }: ReceivedSnapshot, isStreamLate: boolean) {
-  if (snapshot.step === 'FINAL_RESULTS') return null;
   if (isStreamLate) return CHECK_INTERVAL_MS;
   if (!('timer' in snapshot) || snapshot.timer.paused) return null;
   const graceMs = snapshot.step === 'QUESTION' ? LATE_ANSWER_MS : 0;
@@ -187,6 +187,7 @@ export interface UsePubRoomResult {
   pause: PubMutation<PausePubGameRequest>;
   skip: PubMutation<SkipPubStepRequest>;
   end: PubMutation<EndPubGameRequest>;
+  newGame: PubMutation<NewPubGameRequest>;
   acceptAnswer: PubMutation<AcceptPubAnswerRequest>;
   removePlayer: PubMutation<RemovePubPlayerRequest>;
 }
@@ -231,6 +232,7 @@ export function usePubRoom(session: RoomSession): UsePubRoomResult {
   const pause = useMutation(actionOptions<PausePubGameRequest>('pause', handleClockError));
   const skip = useMutation(actionOptions<SkipPubStepRequest>('skip', handleClockError));
   const end = useMutation(actionOptions<EndPubGameRequest>('end'));
+  const newGame = useMutation(actionOptions<NewPubGameRequest>('new-game'));
   const acceptAnswer = useMutation(actionOptions<AcceptPubAnswerRequest>('accept-answer'));
   const removePlayer = useMutation(actionOptions<RemovePubPlayerRequest>('remove-player'));
 
@@ -243,6 +245,7 @@ export function usePubRoom(session: RoomSession): UsePubRoomResult {
     pause,
     skip,
     end,
+    newGame,
     acceptAnswer,
     removePlayer,
   };

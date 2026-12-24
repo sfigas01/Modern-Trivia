@@ -1,10 +1,10 @@
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { useLocation } from 'wouter';
 import { PUB_MAX_PLAYERS, type PubSnapshot } from '@shared/models/pub';
 
 import type { UsePubRoomResult } from '@/hooks/use-pub-room';
 import { getGuestSeenIds } from '@/lib/guest-seen';
-import { clearRoomSession } from '@/lib/room-session';
 import {
   PixelBusy,
   PixelButton,
@@ -12,13 +12,14 @@ import {
   PixelPageHeader,
   pixelButtonClass,
 } from '@/components/pixel/Pixel';
-import { PixelChip, PixelFactCard, PixelQuestionCard } from '@/components/pixel/Game';
+import { PixelFactCard, PixelQuestionCard } from '@/components/pixel/Game';
 import { PubCountdown } from './PubCountdown';
 import { PubEndButton, PubWrongAnswers } from './PubHostControls';
+import { PubNewGame } from './PubNewGame';
 import { PubPlayers } from './PubPlayers';
 import { PubQr } from './PubQr';
 import { PubMyRank, PubStandings } from './PubStandings';
-import { categoriesLabel, ordinal, plural, winnerLabel } from './pub-format';
+import { categoriesLabel, nicknamesOf, ordinal, plural, winnerLabel } from './pub-format';
 
 // Every pub mode phone screen except the question itself (PubQuestion.tsx).
 
@@ -126,27 +127,25 @@ export function PubLobby({ room, snapshot }: Omit<StepProps<'LOBBY'>, 'receivedA
   );
 }
 
+/** The question on its own, with time to read it before anyone can answer. */
 export function PubGetReady({ snapshot, receivedAt }: Omit<StepProps<'GET_READY'>, 'room'>) {
   const { question, questionIndex, questionCount } = snapshot;
   return (
-    <div className="tc-pub-ready">
-      <p className="tc-tagline">
-        Question {questionIndex + 1} of {questionCount}
-      </p>
-      <h1 className="tc-game-over">Get ready</h1>
-      <div className="tc-chips">
-        <PixelChip>{question.category}</PixelChip>
-        <PixelChip tone={question.difficulty.toLowerCase() as 'easy' | 'medium' | 'hard'}>
-          {question.difficulty}
-        </PixelChip>
-        <PixelChip tone="magenta">Up to {question.maxPoints} points</PixelChip>
-      </div>
+    <>
       <PubCountdown
         timer={snapshot.timer}
         receivedAt={receivedAt}
-        label={(seconds) => (seconds > 0 ? `Starts in ${seconds}` : 'Here it comes…')}
+        label={(seconds) => (seconds > 0 ? `Answer in ${seconds}` : 'Here it comes…')}
       />
-    </div>
+      <p className="tc-tagline">
+        Question {questionIndex + 1} of {questionCount} · up to {question.maxPoints} points
+      </p>
+      <PixelQuestionCard
+        category={question.category}
+        difficulty={question.difficulty}
+        question={question.question}
+      />
+    </>
   );
 }
 
@@ -174,22 +173,22 @@ function MyResult({ snapshot }: { snapshot: SnapshotFor<'REVEAL'> }) {
   );
 }
 
-export function PubReveal({ room, snapshot, receivedAt }: StepProps<'REVEAL'>) {
-  const { question, correctCount, players, top, viewer } = snapshot;
+export function PubReveal({ room, snapshot }: Omit<StepProps<'REVEAL'>, 'receivedAt'>) {
+  const { question, correctPlayerIds, players, top, viewer } = snapshot;
   return (
     <>
-      <PubCountdown
-        timer={snapshot.timer}
-        receivedAt={receivedAt}
-        label={(seconds) => (seconds > 0 ? `Moving on in ${seconds}` : 'Moving on…')}
-      />
       <MyResult snapshot={snapshot} />
       <div className="tc-verdict tc-verdict--answer">
         <p className="tc-verdict__label">Correct answer</p>
         <p className="tc-verdict__answer tc-verdict__answer--gold">{question.answer}</p>
         <p className="tc-hint">
-          {correctCount} of {players.length} got it right
+          {correctPlayerIds.length} of {players.length} got it right
         </p>
+        {correctPlayerIds.length > 0 && (
+          <p className="tc-pub-correct" data-testid="pub-correct-players">
+            {nicknamesOf(correctPlayerIds, players)}
+          </p>
+        )}
       </div>
       <PubWrongAnswers snapshot={snapshot} acceptAnswer={room.acceptAnswer} />
       <PixelFactCard explanation={question.explanation} />
@@ -202,6 +201,7 @@ export function PubReveal({ room, snapshot, receivedAt }: StepProps<'REVEAL'>) {
       <PixelFrame title={`Top ${top.length}`}>
         <PubStandings standings={top} viewerId={viewer?.playerId} />
       </PixelFrame>
+      {!viewer?.isHost && <p className="tc-tagline">The host will move on when everyone’s ready</p>}
     </>
   );
 }
@@ -225,9 +225,23 @@ export function PubLeaderboard({ snapshot, receivedAt }: Omit<StepProps<'LEADERB
   );
 }
 
-export function PubFinalResults({ snapshot }: { snapshot: SnapshotFor<'FINAL_RESULTS'> }) {
+export function PubFinalResults({
+  room,
+  snapshot,
+}: Omit<StepProps<'FINAL_RESULTS'>, 'receivedAt'>) {
+  const [isSettingUp, setIsSettingUp] = useState(false);
   const [, setLocation] = useLocation();
   const { myStanding, standings, viewer } = snapshot;
+
+  if (isSettingUp) {
+    return (
+      <PubNewGame
+        snapshot={snapshot}
+        newGame={room.newGame}
+        onCancel={() => setIsSettingUp(false)}
+      />
+    );
+  }
 
   return (
     <>
@@ -246,15 +260,15 @@ export function PubFinalResults({ snapshot }: { snapshot: SnapshotFor<'FINAL_RES
           <PubStandings standings={standings} viewerId={viewer?.playerId} />
         </PixelFrame>
       )}
-      <PixelButton
-        variant="coin"
-        size="lg"
-        block
-        onClick={() => {
-          clearRoomSession(snapshot.code);
-          setLocation('/');
-        }}
-      >
+      {viewer?.isHost ? (
+        <PixelButton variant="red" size="lg" block onClick={() => setIsSettingUp(true)}>
+          New Game
+        </PixelButton>
+      ) : (
+        <p className="tc-tagline">Stay here in case the host starts a new game</p>
+      )}
+      {/* The session is kept, so the join link lets them back into a new game. */}
+      <PixelButton variant="coin" size="lg" block onClick={() => setLocation('/')}>
         Back to Home
       </PixelButton>
     </>

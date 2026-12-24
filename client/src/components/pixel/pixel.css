@@ -48,6 +48,8 @@
   min-height: 100vh;
   min-height: 100dvh;
   overflow-x: hidden;
+  /* Unlike hidden, this lets the host's buttons stick to the bottom of the window. */
+  overflow-x: clip;
   color: #fff;
   font-family: var(--tc-font-body);
   font-size: 22px;

@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Pub mode** — up to 20 people answer the same question at once on their phones, with speed scoring, late joining and an optional shared screen for a laptop or TV. (STE-215)
 - **Exit button in pub mode** — players can leave at any point and rejoin with their score, and the host can end the game for everyone. (STE-345)
+- **New game in the same pub room** — the host picks categories again from the final results, the QR code comes back for more people, and nobody already in the room has to join again. (STE-347)
+
+### Changed
+
+- **Slower pub mode** — 10 seconds to read each question before answering opens, a reveal that shows who got it right and stays up until the host moves on, and host buttons that stay on screen while scrolling. (STE-346)
 
 ### Fixed
 

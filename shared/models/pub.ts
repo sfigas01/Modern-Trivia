@@ -71,10 +71,11 @@ export const pubGames = pgTable(
   (table) => [
     check('pub_games_question_count_positive', sql`${table.questionCount} > 0`),
     check('pub_games_paused_remaining_nonnegative', sql`${table.pausedRemainingMs} >= 0`),
-    // A timed step is either running or paused; an untimed step is neither.
+    // A timed step is either running or paused; an untimed step is neither. The
+    // reveal is untimed, but a copy of the app from before STE-346 sets a deadline.
     check(
       'pub_games_step_timing',
-      sql`num_nonnulls(${table.stepDeadlineAt}, ${table.pausedRemainingMs}) = CASE WHEN ${table.step} IN ('LOBBY', 'FINAL_RESULTS') THEN 0 ELSE 1 END`
+      sql`CASE WHEN ${table.step} IN ('LOBBY', 'FINAL_RESULTS') THEN num_nonnulls(${table.stepDeadlineAt}, ${table.pausedRemainingMs}) = 0 WHEN ${table.step} = 'REVEAL' THEN num_nonnulls(${table.stepDeadlineAt}, ${table.pausedRemainingMs}) <= 1 ELSE num_nonnulls(${table.stepDeadlineAt}, ${table.pausedRemainingMs}) = 1 END`
     ),
   ]
 );
@@ -154,16 +155,13 @@ export const pubTimerSchema = z.strictObject({
   paused: z.boolean(),
 });
 
-export const pubQuestionPreviewSchema = z.strictObject({
+// Leaves out tags and sources, which can hint at the answer.
+export const pubOpenQuestionSchema = z.strictObject({
+  id: z.string().min(1),
+  question: z.string().min(1),
   category: z.enum(VALID_CATEGORIES),
   difficulty: z.enum(['Easy', 'Medium', 'Hard']),
   maxPoints: z.number().int().positive(),
-});
-
-// Leaves out tags and sources, which can hint at the answer.
-export const pubOpenQuestionSchema = pubQuestionPreviewSchema.extend({
-  id: z.string().min(1),
-  question: z.string().min(1),
 });
 
 export const pubRevealedQuestionSchema = pubOpenQuestionSchema.extend({
@@ -207,17 +205,18 @@ const pubSnapshotBaseSchema = z.strictObject({
   viewer: pubViewerSchema.nullable(),
 });
 
-const pubTimedSnapshotSchema = pubSnapshotBaseSchema.extend({
+const pubInGameSnapshotSchema = pubSnapshotBaseSchema.extend({
   questionIndex: z.number().int().nonnegative(),
-  timer: pubTimerSchema,
 });
+const pubTimedSnapshotSchema = pubInGameSnapshotSchema.extend({ timer: pubTimerSchema });
 
 export const pubSnapshotSchema = z
   .discriminatedUnion('step', [
     pubSnapshotBaseSchema.extend({ step: z.literal('LOBBY') }),
+    // Time to read the question. Nobody can answer yet.
     pubTimedSnapshotSchema.extend({
       step: z.literal('GET_READY'),
-      question: pubQuestionPreviewSchema,
+      question: pubOpenQuestionSchema,
     }),
     pubTimedSnapshotSchema.extend({
       step: z.literal('QUESTION'),
@@ -226,10 +225,12 @@ export const pubSnapshotSchema = z
       // Whether the viewer has answered. Null for a viewer who isn't playing.
       lockedIn: z.boolean().nullable(),
     }),
-    pubTimedSnapshotSchema.extend({
+    // No timer: it stays up until the host moves on.
+    pubInGameSnapshotSchema.extend({
       step: z.literal('REVEAL'),
       question: pubRevealedQuestionSchema,
-      correctCount: z.number().int().nonnegative(),
+      // Fastest first.
+      correctPlayerIds: z.array(z.uuid()),
       top: z.array(pubStandingSchema).max(PUB_REVEAL_TOP_SIZE),
       // Null if the viewer didn't answer or isn't playing.
       myResult: pubAnswerResultSchema.nullable(),
@@ -274,7 +275,6 @@ export const pubSnapshotSchema = z
 export type PubPlayer = z.infer<typeof pubPlayerSchema>;
 export type PubViewer = z.infer<typeof pubViewerSchema>;
 export type PubTimer = z.infer<typeof pubTimerSchema>;
-export type PubQuestionPreview = z.infer<typeof pubQuestionPreviewSchema>;
 export type PubOpenQuestion = z.infer<typeof pubOpenQuestionSchema>;
 export type PubRevealedQuestion = z.infer<typeof pubRevealedQuestionSchema>;
 export type PubStanding = z.infer<typeof pubStandingSchema>;
@@ -312,6 +312,11 @@ export const skipPubStepRequestSchema = z.strictObject({
   questionIndex: z.number().int().nonnegative(),
 });
 export const endPubGameRequestSchema = z.strictObject({});
+// Another game in the same room, once one has finished.
+export const newPubGameRequestSchema = z.strictObject({
+  categories: roomCategoriesSchema,
+  questionCount: pubQuestionCountSchema,
+});
 // `answer` is the text of one of the snapshot's wrongAnswerGroups.
 export const acceptPubAnswerRequestSchema = z.strictObject({
   questionId: z.string().min(1),
@@ -326,6 +331,7 @@ export type SubmitPubAnswerRequest = z.infer<typeof submitPubAnswerRequestSchema
 export type PausePubGameRequest = z.infer<typeof pausePubGameRequestSchema>;
 export type SkipPubStepRequest = z.infer<typeof skipPubStepRequestSchema>;
 export type EndPubGameRequest = z.infer<typeof endPubGameRequestSchema>;
+export type NewPubGameRequest = z.infer<typeof newPubGameRequestSchema>;
 export type AcceptPubAnswerRequest = z.infer<typeof acceptPubAnswerRequestSchema>;
 export type RemovePubPlayerRequest = z.infer<typeof removePubPlayerRequestSchema>;
 

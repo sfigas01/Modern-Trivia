@@ -215,8 +215,9 @@
 .tc-tv .tc-parchment[data-size='s'] {
   font-size: calc(1.9 * var(--u));
 }
-/* Phones show both in full, so text too long for the screen ends in dots here. */
+/* Phones show these in full, so text too long for the screen ends in dots here. */
 .tc-tv__asked > p,
+.tc-tv__correct > p,
 .tc-tv .tc-parchment > p {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -229,6 +230,14 @@
 }
 .tc-tv .tc-parchment {
   --lines: 7;
+}
+.tc-tv__correct {
+  --lines: 3;
+  padding: calc(0.7 * var(--u)) calc(1.2 * var(--u));
+  text-align: center;
+  overflow-wrap: anywhere;
+  font-size: calc(1.9 * var(--u));
+  line-height: 1.1;
 }
 
 /* ---------- Names and scores ---------- */

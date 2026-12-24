@@ -25,6 +25,7 @@ describe.runIf(Boolean(databaseUrl))('pub mode migration on PostgreSQL', () => {
     const inSchema = (sql: string) => sql.replaceAll('"public".', `"${schema}".`);
     const roomsSql = inSchema(await readMigration('0003_create_rooms.sql'));
     const pubSql = inSchema(await readMigration('0025_pub_mode.sql'));
+    const revealSql = await readMigration('0026_pub_host_paced_reveal.sql');
 
     await client.connect();
     try {
@@ -46,6 +47,8 @@ describe.runIf(Boolean(databaseUrl))('pub mode migration on PostgreSQL', () => {
 
       await client.query(pubSql);
       await client.query(pubSql);
+      await client.query(revealSql);
+      await client.query(revealSql);
 
       const existing = await client.query(`SELECT mode FROM rooms`);
       expect(existing.rows).toEqual([{ mode: 'turns' }]);
@@ -70,6 +73,10 @@ describe.runIf(Boolean(databaseUrl))('pub mode migration on PostgreSQL', () => {
       await expect(setGame(`step_deadline_at = now()`)).rejects.toMatchObject(timing);
       await expect(setGame(`paused_remaining_ms = NULL`)).rejects.toMatchObject(timing);
       await expect(setGame(`step = 'FINAL_RESULTS'`)).rejects.toMatchObject(timing);
+      // The reveal waits for the host. The app from before STE-346 sets a deadline.
+      await setGame(`step = 'REVEAL'`);
+      await setGame(`paused_remaining_ms = NULL`);
+      await expect(setGame(`step = 'QUESTION'`)).rejects.toMatchObject(timing);
 
       const answer = (questionId: string) =>
         client.query(

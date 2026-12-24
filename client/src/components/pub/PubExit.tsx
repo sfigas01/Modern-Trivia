@@ -24,7 +24,7 @@ export function PubExit({ isHost, end }: { isHost: boolean; end: UsePubRoomResul
         title="Leave the game?"
         description={
           isHost
-            ? 'If you leave without ending it, the game carries on by itself. “Rejoin game” on the home page brings you back.'
+            ? 'If you leave without ending it, the game waits for you after the next answer. “Rejoin game” on the home page brings you back.'
             : 'Your score is kept. “Rejoin game” on the home page brings you back while the game is on.'
         }
       >

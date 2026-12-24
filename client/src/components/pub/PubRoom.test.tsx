@@ -133,12 +133,14 @@ describe('each step', () => {
     expect(screen.queryByRole('link', { name: 'Open It Here' })).toBeNull();
   });
 
-  it('get ready: shows category, difficulty and points', async () => {
+  it('get ready: shows the question with time to read it, but no way to answer', async () => {
     await open(sampleSnapshot('GET_READY'));
-    expect(screen.getByText('Question 7 of 20')).toBeInTheDocument();
+    expect(screen.getByText('Example question?')).toBeInTheDocument();
+    expect(screen.getByTestId('text-pub-countdown')).toHaveTextContent('Answer in 10');
+    expect(screen.queryByTestId('input-pub-answer')).toBeNull();
+    expect(screen.getByText('Question 7 of 20 · up to 200 points')).toBeInTheDocument();
     expect(screen.getByText('History & Geography')).toBeInTheDocument();
     expect(screen.getByText('Medium')).toBeInTheDocument();
-    expect(screen.getByText('Up to 200 points')).toBeInTheDocument();
   });
 
   it('question: shows the question, the time left and an answer box', async () => {
@@ -156,6 +158,15 @@ describe('each step', () => {
     expect(result).toHaveTextContent('You are 2nd of 3');
     expect(screen.getByText('Sample answer')).toBeInTheDocument();
     expect(screen.getByText('Sample explanation.')).toBeInTheDocument();
+    expect(screen.getByTestId('pub-correct-players')).toHaveTextContent('Olu');
+  });
+
+  it('reveal: stays up with no countdown until the host moves on', async () => {
+    await open(sampleSnapshot('REVEAL'));
+    expect(screen.queryByRole('timer')).toBeNull();
+    expect(screen.getByText('The host will move on when everyone’s ready')).toBeInTheDocument();
+    await settle(10 * 60_000);
+    expect(screen.getByTestId('pub-my-result')).toBeInTheDocument();
   });
 
   it('reveal: tells a wrong answer from no answer', async () => {
@@ -377,7 +388,7 @@ describe('connection', () => {
 describe('late updates', () => {
   it('takes the delay off the countdown, then stops relying on the stream', async () => {
     await open(sampleSnapshot('GET_READY'));
-    await settle(7_000);
+    await settle(10_000 + 4_000);
     stateChecks = 0;
     await send(
       sampleSnapshot('QUESTION', {
@@ -398,7 +409,7 @@ describe('late updates', () => {
     await open(sampleSnapshot('GET_READY'));
     stateChecks = 0;
     stateReply = async () => json({ snapshot: sampleSnapshot('QUESTION', { version: 4 }) });
-    await settle(3_700);
+    await settle(10_700);
     expect(stateChecks).toBe(0);
     await settle(100);
     expect(stateChecks).toBe(1);
@@ -460,14 +471,18 @@ describe('host controls', () => {
     actionReply = () => json({ snapshot: sampleSnapshot('GET_READY', { version: 4, ...AS_HOST }) });
     await click('Start Game');
     expect(actions).toEqual([{ action: 'start', body: { excludeQuestionIds: [] } }]);
-    expect(screen.getByText('Get ready')).toBeInTheDocument();
+    expect(screen.getByText('Example question?')).toBeInTheDocument();
   });
 
   it('pauses, resumes and skips the step that is showing', async () => {
-    await open(sampleSnapshot('REVEAL', AS_HOST));
+    await open(sampleSnapshot('LEADERBOARD', AS_HOST));
     actionReply = () =>
       json({
-        snapshot: sampleSnapshot('REVEAL', { version: 4, ...AS_HOST, ...sampleTimer(4_000, true) }),
+        snapshot: sampleSnapshot('LEADERBOARD', {
+          version: 4,
+          ...AS_HOST,
+          ...sampleTimer(4_000, true),
+        }),
       });
     await click('Pause');
     await click('Resume');
@@ -475,14 +490,24 @@ describe('host controls', () => {
     expect(actions).toEqual([
       { action: 'pause', body: { paused: true } },
       { action: 'pause', body: { paused: false } },
-      { action: 'skip', body: { step: 'REVEAL', questionIndex: 6 } },
+      { action: 'skip', body: { step: 'LEADERBOARD', questionIndex: 6 } },
     ]);
+  });
+
+  it('moves on from the reveal when the host says so', async () => {
+    await open(sampleSnapshot('REVEAL', AS_HOST));
+    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
+    actionReply = () => json({ snapshot: sampleSnapshot('GET_READY', { version: 4, ...AS_HOST }) });
+    await click('Next');
+    expect(actions).toEqual([{ action: 'skip', body: { step: 'REVEAL', questionIndex: 6 } }]);
+    await send(sampleSnapshot('REVEAL', { version: 5, questionIndex: 19, ...AS_HOST }));
+    expect(screen.getByRole('button', { name: 'Final results' })).toBeInTheDocument();
   });
 
   it('catches up quietly when a skip loses a race with the clock', async () => {
     await open(sampleSnapshot('REVEAL', AS_HOST));
     actionReply = () => json({ message: 'The game has moved on' }, 409);
-    await click('Skip');
+    await click('Next');
     expect(toastError).not.toHaveBeenCalled();
     expect(streams).toHaveLength(2);
   });
@@ -533,6 +558,45 @@ describe('host controls', () => {
     await open(sampleSnapshot('REVEAL'));
     expect(screen.queryByRole('group', { name: 'Host controls' })).toBeNull();
     expect(screen.queryByTestId('pub-wrong-answers')).toBeNull();
+  });
+});
+
+describe('another game', () => {
+  it('lets the host pick new categories and takes everyone back to the lobby', async () => {
+    await open(sampleSnapshot('FINAL_RESULTS', { ...AS_HOST, categories: ['Sports'] }));
+    await click('New Game');
+    expect(screen.getByRole('button', { name: 'Sports' })).toHaveAttribute('aria-pressed', 'true');
+    await click('Sports');
+    await click('Technology');
+    await click('10 questions');
+    actionReply = () => json({ snapshot: sampleSnapshot('LOBBY', { version: 4, ...AS_HOST }) });
+    await click('Open the Lobby');
+    expect(actions).toEqual([
+      { action: 'new-game', body: { categories: ['Technology'], questionCount: 10 } },
+    ]);
+    expect(screen.getByText('K7MPX')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start Game' })).toBeInTheDocument();
+  });
+
+  it('uses all categories when none is picked, and can be called off', async () => {
+    await open(sampleSnapshot('FINAL_RESULTS', { ...AS_HOST, categories: ['Sports'] }));
+    await click('New Game');
+    await click('Back to Results');
+    expect(screen.getByTestId('pub-winner')).toBeInTheDocument();
+    await click('New Game');
+    await click('All');
+    await click('Open the Lobby');
+    expect(actions[0].body).toEqual({ categories: ['All'], questionCount: 20 });
+  });
+
+  it('keeps a player’s place, whether they wait or go home', async () => {
+    await open(sampleSnapshot('FINAL_RESULTS'));
+    expect(screen.queryByRole('button', { name: 'New Game' })).toBeNull();
+    await send(sampleSnapshot('LOBBY', { version: 4 }));
+    expect(screen.getByText(/You’re in!/)).toBeInTheDocument();
+    await send(sampleSnapshot('FINAL_RESULTS', { version: 5 }));
+    await click('Back to Home');
+    expect(getRoomSession('K7MPX')).not.toBeNull();
   });
 });
 

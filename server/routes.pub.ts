@@ -8,6 +8,7 @@ import {
   endPubGameRequestSchema,
   joinPubRoomRequestSchema,
   joinPubRoomResponseSchema,
+  newPubGameRequestSchema,
   PUB_MAX_PLAYERS,
   pausePubGameRequestSchema,
   pubActionResponseSchema,
@@ -27,6 +28,7 @@ import {
   acceptWrongAnswer,
   advancePubGame,
   gradePubAnswer,
+  isTimedStep,
   pausePubGame,
   pubAnswerMs,
   resumePubGame,
@@ -346,8 +348,8 @@ export function registerPubRoutes(app: Express, clock: PubClock): void {
   hostAction('pause', async (tx, state, req) => {
     const { paused } = pausePubGameRequestSchema.parse(req.body);
     const current = pubClockState(state);
-    if (current.step === 'LOBBY' || current.step === 'FINAL_RESULTS') {
-      throw new RoomRouteError(409, 'Game is not running');
+    if (!isTimedStep(current.step)) {
+      throw new RoomRouteError(409, 'Nothing is counting down');
     }
     const next = (paused ? pausePubGame : resumePubGame)(current, new Date());
     if (next !== current) await savePubClock(tx, state.room.id, next);
@@ -390,6 +392,50 @@ export function registerPubRoutes(app: Express, clock: PubClock): void {
     });
   });
 
+  hostAction('new-game', async (tx, state, req) => {
+    const { categories, questionCount } = newPubGameRequestSchema.parse(req.body);
+    const { room, game } = state;
+    if (game.step !== 'FINAL_RESULTS') throw new RoomRouteError(409, 'Game has not ended');
+
+    await tx.delete(pubAnswers).where(eq(pubAnswers.roomId, room.id));
+    // Everyone plays from the first question again. Guests' seen questions were
+    // noted when they joined, so add the ones just played.
+    const played = room.questionIds.slice(0, room.currentQuestionIndex + 1);
+    const playedArray = sql`ARRAY[${sql.join(
+      played.map((id) => sql`${id}`),
+      sql`, `
+    )}]::text[]`;
+    await tx
+      .update(roomPlayers)
+      .set({
+        questionCount: 0,
+        ...(played.length > 0
+          ? {
+              guestSeenIds: sql`CASE WHEN ${roomPlayers.userId} IS NULL
+                THEN COALESCE(${roomPlayers.guestSeenIds}, '{}') || ${playedArray} END`,
+            }
+          : {}),
+      })
+      .where(eq(roomPlayers.roomId, room.id));
+    await tx.update(pubGames).set({ questionCount }).where(eq(pubGames.roomId, room.id));
+    await tx
+      .update(rooms)
+      .set({
+        status: 'lobby',
+        category: serializeRoomCategories(categories),
+        numRounds: questionCount,
+        questionIds: [],
+        expiresAt: new Date(Date.now() + LOBBY_TTL_MS),
+      })
+      .where(eq(rooms.id, room.id));
+    await savePubClock(tx, room.id, {
+      step: 'LOBBY',
+      questionIndex: 0,
+      stepDeadlineAt: null,
+      pausedRemainingMs: null,
+    });
+  });
+
   hostAction('accept-answer', async (tx, state, req) => {
     const input = acceptPubAnswerRequestSchema.parse(req.body);
     const { room, game, members, question, answers } = state;
@@ -420,8 +466,8 @@ export function registerPubRoutes(app: Express, clock: PubClock): void {
       teamExplanation: `Pub mode: the host accepted this answer. Typed by: ${names.join(', ')}.`,
       roomId: room.id,
       roomCode: room.code,
-      // Unique, because each player has one answer per question.
-      attemptKey: `${room.id}:${room.currentQuestionIndex}:${first.playerId}`,
+      // Unique even when the room plays several games: the answer's id is its own.
+      attemptKey: `${room.id}:${first.id}`,
       disputingPlayerId: first.playerId,
       disputingPlayerName: names[0],
       outcome: 'approved',

@@ -101,7 +101,7 @@ class Pub {
     const started = this.host.waitForResponse((response) => response.url().endsWith('/pub/start'));
     await this.host.getByTestId('button-pub-start').click();
     expect((await started).status()).toBe(200);
-    // Swaps the questions during the 3 seconds before the first one is shown.
+    // Swaps the questions before the first one is played. The screens may already show the bank's.
     await database?.query('UPDATE rooms SET question_ids = $1::jsonb WHERE code = $2', [
       JSON.stringify(MADE_UP_QUESTIONS.map(({ id }) => id)),
       this.code,
@@ -133,6 +133,8 @@ class Pub {
   /** Waits for a question to open and looks it up. Never print what this returns. */
   async question(number: number): Promise<BankQuestion> {
     await expect(this.screen.getByText(`Question ${number} of ${QUESTION_COUNT}`)).toBeVisible();
+    // After the 10 seconds to read it.
+    await expect(this.screen.getByTestId('pub-screen-answered')).toBeVisible({ timeout: 12_000 });
     const text = this.screen.getByRole('region', { name: 'Question' }).getByRole('heading');
     await expect(text).toBeVisible();
     const found = this.bank.get((await text.textContent())!);
@@ -140,11 +142,13 @@ class Pub {
     return found;
   }
 
-  /** Waits for the reveal and holds it there. */
-  async holdReveal(timeout = 10_000): Promise<void> {
+  /** Waits for the reveal, which stays up until the host moves on. */
+  async reveal(timeout = 10_000): Promise<void> {
     await expect(this.screen.getByText('Correct answer')).toBeVisible({ timeout });
-    await this.hostButton('Pause').click();
-    await expect(this.hostButton('Resume')).toBeVisible();
+    // The only way on, so the host mustn't have to scroll to find it.
+    await expect(this.host.getByRole('group', { name: 'Host controls' })).toBeInViewport({
+      ratio: 1,
+    });
   }
 
   hostButton(name: string) {
@@ -155,7 +159,7 @@ class Pub {
 
   /** Leaves the reveal, and the leaderboard if one follows it, and opens the next question. */
   async moveOn(number: number): Promise<void> {
-    await this.hostButton('Skip').click();
+    await this.hostButton(number < QUESTION_COUNT ? 'Next' : 'Final results').click();
     if (number < QUESTION_COUNT && number % 5 === 0) {
       await expect(
         this.screen.getByText(`${QUESTION_COUNT - number} questions to go`)
@@ -163,7 +167,7 @@ class Pub {
       await this.hostButton('Skip').click();
     }
     if (number < QUESTION_COUNT) {
-      await expect(this.screen.getByRole('heading', { name: 'Get ready' })).toBeVisible();
+      await expect(this.screen.getByText(/^Answer in/)).toBeVisible();
       await this.hostButton('Skip').click();
     }
   }
@@ -259,7 +263,7 @@ test('a full game with a late joiner, a dropped phone and an accepted answer', a
     await expect(phones.get('Ana')!.getByTestId('pub-question-status')).toContainText('Locked in');
     await lockIn(ben, WRONG_ANSWER);
 
-    await pub.holdReveal();
+    await pub.reveal();
     await expect(pub.screen.getByText('1 of 2 got it right')).toBeVisible();
     await expect(ben.getByTestId('pub-my-result')).toContainText('Not this time');
     await pub.host.getByRole('button', { name: `Accept ${WRONG_ANSWER}` }).click();
@@ -276,7 +280,7 @@ test('a full game with a late joiner, a dropped phone and an accepted answer', a
     await expect(cai.getByTestId('pub-question-status')).toContainText('from the next question');
     // The question doesn't wait for Cai.
     for (const phone of phones.values()) await lockIn(phone, answer);
-    await pub.holdReveal();
+    await pub.reveal();
     await addPoints();
     phones.set('Cai', cai);
     await pub.moveOn(2);
@@ -295,7 +299,7 @@ test('a full game with a late joiner, a dropped phone and an accepted answer', a
     await reopened.goto(`/?code=${pub.code}`);
     await expect(reopened).toHaveURL(`/room/${pub.code}`);
     await lockIn(reopened, answer);
-    await pub.holdReveal();
+    await pub.reveal();
     await addPoints();
     await pub.moveOn(3);
   });
@@ -305,7 +309,7 @@ test('a full game with a late joiner, a dropped phone and an accepted answer', a
     await lockIn(phones.get('Ana')!, answer);
     await lockIn(phones.get('Ben')!, number % 2 ? answer : WRONG_ANSWER);
     await lockIn(phones.get('Cai')!, answer);
-    await pub.holdReveal();
+    await pub.reveal();
     await addPoints();
     await pub.moveOn(number);
   }
@@ -352,7 +356,7 @@ test('20 phones on one address play a whole game without a refused request', asy
       })
     );
 
-    await pub.holdReveal(runsToZero ? 40_000 : 10_000);
+    await pub.reveal(runsToZero ? 40_000 : 10_000);
     const results = await Promise.all(phones.map(readResult));
     results.forEach((result, player) => {
       const answered = !runsToZero || player < PUB_MAX_PLAYERS - 1;
@@ -409,10 +413,8 @@ async function noteQuestions(page: Page): Promise<void> {
   });
 }
 
-test('every device shows a question together, and a player can leave and come back', async ({
-  browser,
-}) => {
-  test.setTimeout(90_000);
+test('every device shows a question together, and the room can play again', async ({ browser }) => {
+  test.setTimeout(120_000);
   const pub = await Pub.open(browser, '198.51.100.43');
   const ana = await pub.join('Ana');
   const slow = await pub.newPhone();
@@ -454,5 +456,17 @@ test('every device shows a question together, and a player can leave and come ba
   await pub.host.getByRole('button', { name: 'Exit' }).click();
   await pub.host.getByRole('button', { name: 'End for everyone' }).click();
   for (const page of pages) await expect(page.getByTestId('pub-winner')).toBeVisible();
+
+  // Another game in the same room: nobody already in it has to join again.
+  await pub.host.getByRole('button', { name: 'New Game' }).click();
+  await pub.host.getByRole('button', { name: 'Sports' }).click();
+  await pub.host.getByRole('button', { name: 'Open the Lobby' }).click();
+  for (const page of [ana, slow]) await expect(page.getByText(/You’re in!/)).toBeVisible();
+  await expect(pub.screen.getByText('10 questions · Sports')).toBeVisible();
+  await pub.join('Late');
+  await expect(pub.screen.getByText('Players (3/20)')).toBeVisible();
+  await pub.start();
+  await pub.question(1);
+  for (const page of [ana, slow]) await expect(page.getByTestId('input-pub-answer')).toBeVisible();
   expect(pub.refused).toEqual([]);
 });

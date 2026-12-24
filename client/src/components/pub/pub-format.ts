@@ -1,4 +1,4 @@
-import type { PubStanding } from '@shared/models/pub';
+import type { PubPlayer, PubStanding } from '@shared/models/pub';
 
 const ORDINAL_SUFFIX: Partial<Record<Intl.LDMLPluralRule, string>> = {
   one: 'st',
@@ -17,6 +17,11 @@ export function plural(count: number, noun: string): string {
 
 export function categoriesLabel(categories: string[]): string {
   return categories.includes('All') ? 'All categories' : categories.join(', ');
+}
+
+export function nicknamesOf(playerIds: string[], players: PubPlayer[]): string {
+  const nicknames = new Map(players.map((player) => [player.id, player.nickname]));
+  return playerIds.map((id) => nicknames.get(id) ?? 'Left the game').join(', ');
 }
 
 /** First place, which players can share. Nobody wins a game without points. */

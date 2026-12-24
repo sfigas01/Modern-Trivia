@@ -47,7 +47,7 @@ const myResult = {
 };
 
 const lobby = { ...base, step: 'LOBBY' };
-const getReady = { ...timed, step: 'GET_READY', question: preview };
+const getReady = { ...timed, step: 'GET_READY', question: openQuestion };
 const question = {
   ...timed,
   step: 'QUESTION',
@@ -56,10 +56,11 @@ const question = {
   lockedIn: true,
 };
 const reveal = {
-  ...timed,
+  ...base,
+  questionIndex: timed.questionIndex,
   step: 'REVEAL',
   question: { ...openQuestion, answer: 'Example', explanation: 'Because.' },
-  correctCount: 1,
+  correctPlayerIds: [PLAYER_ID],
   top: [standing],
   myResult,
   myStanding: standing,
@@ -99,7 +100,7 @@ describe('pub snapshot', () => {
     it.each([
       ['answer', 'Example'],
       ['verdict', 'CORRECT'],
-      ['correctCount', 1],
+      ['correctPlayerIds', [PLAYER_ID]],
       ['myResult', myResult],
       ['myStanding', standing],
       ['top', [standing]],
@@ -126,12 +127,12 @@ describe('pub snapshot', () => {
     ['sourceUrl', 'https://example.com/Example'],
     ['tags', ['example']],
   ])('rejects %s on the question before the reveal', (key, value) => {
-    expect(accepts({ ...getReady, question: { ...preview, [key]: value } })).toBe(false);
+    expect(accepts({ ...getReady, question: { ...openQuestion, [key]: value } })).toBe(false);
     expect(accepts({ ...question, question: { ...openQuestion, [key]: value } })).toBe(false);
   });
 
-  it('rejects the question text while players get ready', () => {
-    expect(accepts({ ...getReady, question: openQuestion })).toBe(false);
+  it('has no timer on the reveal, which waits for the host', () => {
+    expect(accepts({ ...reveal, timer: timed.timer })).toBe(false);
   });
 
   it('sends grouped wrong answers to the host only', () => {
