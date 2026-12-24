@@ -34,6 +34,19 @@ npx playwright test --debug
 
 The `playwright.config.ts` `webServer` block automatically runs `npm run build && npm run start` before the suite, so the app is always tested against a real production build.
 
+### Running against preview
+
+`e2e/pub-mode.spec.ts` can also play against the deployed `preview` environment:
+
+```bash
+PLAYWRIGHT_BASE_URL=https://modern-trivia-preview.up.railway.app \
+  npx playwright test e2e/pub-mode.spec.ts --workers=1 --reporter=list
+```
+
+**Keep the results private.** Locally and in CI this spec plays with made-up questions, but on preview it uses the real ones, so `test-results/` can contain answers after a failure. Never attach or paste those files; delete them when you are done.
+
+Playwright uses the deployed site when it answers, instead of building the app. Never point this at production: it creates rooms and plays games in the real database. Some other specs write to the database directly, so run those only locally and in CI.
+
 ### Environment variables
 
 The server and multiplayer dispute fixture setup require `DATABASE_URL` at startup. Export it before running and apply all migrations, including the dispute-vote tables:

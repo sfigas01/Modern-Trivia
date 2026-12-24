@@ -22,6 +22,7 @@ Ongoing development uses AI coding agents working concurrently: **Claude Code**,
   - Medium questions: ±2 points
   - Hard questions: ±3 points
 - **Round System**: Teams rotate after every 4 questions, with round score displays
+- **Pub mode**: up to 20 people answer at once on their phones, with a shared screen for a laptop or TV (see `docs/guides/pub_mode.md`)
 - **State Machine Architecture**: Ensures consistent game flow (see `docs/guides/game_state_machine.md`)
 
 ### Authentication & Admin Features
