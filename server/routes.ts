@@ -55,6 +55,8 @@ import {
   type ThemePreparationPlanner,
   type ThemePreparationScheduler,
 } from './routes.rooms';
+import { registerPubRoutes } from './routes.pub';
+import { PubClock } from './lib/pub-clock';
 import { themeSuggestRequestSchema, themeSuggestResponseSchema } from '@shared/schema';
 import { isThemeRoundsEnabled, fallbackThemeCategories } from './lib/theme-game';
 import { requireThemePlayerSignIn } from './lib/theme-player-auth';
@@ -223,12 +225,14 @@ export async function registerRoutes(
   options: {
     themePreparationScheduler?: ThemePreparationScheduler;
     themePreparationPlanner?: ThemePreparationPlanner;
+    pubClock?: PubClock;
   } = {}
 ): Promise<Server> {
   // Setup authentication (MUST be before other routes)
   await setupAuth(app);
   registerAuthRoutes(app);
   registerRoomRoutes(app, options);
+  registerPubRoutes(app, options.pubClock ?? new PubClock());
 
   // Signed-in setup uses deterministic category suggestions while live providers are dormant.
   app.post('/api/theme/suggest', aiLimiter, async (req, res) => {

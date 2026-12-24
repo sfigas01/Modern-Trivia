@@ -164,6 +164,11 @@ describe('apiLimiter', () => {
       { path: '/api/rooms/ABCDE/join', withToken: true, method: 'post' as const },
     ],
     [
+      'joining a pub room, even with a token',
+      '203.0.113.28',
+      { path: '/api/rooms/ABCDE/pub/join', withToken: true, method: 'post' as const },
+    ],
+    [
       'room requests with a malformed token',
       '203.0.113.27',
       { path: '/api/rooms/ABCDE', token: 'nope' },

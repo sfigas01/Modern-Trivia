@@ -135,6 +135,7 @@ function room(overrides: Record<string, unknown> = {}) {
   return {
     id: roomId,
     code: 'ABCD2',
+    mode: 'turns',
     status: 'lobby',
     phase: 'LOBBY',
     version: 1,
@@ -269,6 +270,31 @@ describe('room lifecycle routes', () => {
     expect(determineDisputeVoteOutcome(2, 0, 1, 2, 'expired')).toBe('approved');
     expect(determineDisputeVoteOutcome(1, 0, 2, 2, 'expired')).toBe('expired');
     expect(determineDisputeVoteOutcome(2, 0, 0, 2, 'canceled')).toBe('canceled');
+  });
+
+  it.each([
+    ['get', '', undefined],
+    ['post', '/join', { nickname: 'Guest' }],
+    ['post', '/start', {}],
+    ['post', '/answer', { answer: 'Ottawa' }],
+    ['post', '/advance', {}],
+    ['post', '/disputes', { explanation: 'It should count.' }],
+    ['post', '/disputes/vote', { approve: true }],
+    ['post', '/disputes/cancel', {}],
+    ['post', '/continue', {}],
+    ['post', '/skip', {}],
+    ['post', '/award-dispute', {}],
+    ['post', '/leave', {}],
+    ['post', '/end', {}],
+  ] as const)('refuses a pub room: %s %s', async (method, path, body) => {
+    queueSelect([room({ mode: 'pub' })]);
+    const app = await buildTestApp();
+
+    const response = await request(app)[method](`/api/rooms/ABCD2${path}`).send(body).expect(409);
+
+    expect(response.body).toEqual({ message: 'This is a pub mode room', mode: 'pub' });
+    expect(dbMocks.update).not.toHaveBeenCalled();
+    expect(dbMocks.insert).not.toHaveBeenCalled();
   });
 
   it('submits a room-scoped dispute and freezes eligible voters', async () => {

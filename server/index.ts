@@ -7,6 +7,7 @@ import { runMigrations } from './lib/migrate';
 import { seedQuestions } from './seed';
 import { registerHealthRoute } from './health';
 import { pool } from './db';
+import { PubClock } from './lib/pub-clock';
 import { bootstrapThemeE1ApplicationRuntime } from './lib/theme-e1-application-runtime';
 
 const app = express();
@@ -78,7 +79,9 @@ app.use((req, res, next) => {
     pool,
     reportCode: (code) => log(`theme preview runtime: ${code}`),
   });
+  const pubClock = new PubClock();
   await registerRoutes(httpServer, app, {
+    pubClock,
     themePreparationScheduler: themeRuntime.started ? themeRuntime : undefined,
     themePreparationPlanner: themeRuntime.planner,
   });
@@ -117,6 +120,9 @@ app.use((req, res, next) => {
     shuttingDown = true;
     log(`received ${signal}; stopping`);
     if (themeRuntime.started) await themeRuntime.stop();
+    // Its live streams stay open until told to close, and httpServer.close() waits
+    // for every connection.
+    await pubClock.stop();
     await new Promise<void>((resolve, reject) =>
       httpServer.close((error) => (error ? reject(error) : resolve()))
     );
@@ -137,6 +143,7 @@ app.use((req, res, next) => {
     },
     () => {
       log(`serving on port ${port}`);
+      pubClock.start();
     }
   );
 })();
