@@ -319,6 +319,17 @@ describe('answering', () => {
     expect(answerBox()).toHaveValue('');
   });
 
+  it('can answer a question that comes up again in the room’s next game', async () => {
+    await open(sampleSnapshot('QUESTION'));
+    type('my guess');
+    fireEvent.submit(answerBox().closest('form')!);
+    await settle();
+    expect(screen.queryByTestId('input-pub-answer')).toBeNull();
+    await send({ ...sampleSnapshot('LOBBY'), version: 4 });
+    await send({ ...sampleSnapshot('QUESTION'), version: 5 });
+    expect(answerBox()).toHaveValue('');
+  });
+
   it('asks someone who joined mid-question to wait for the next one', async () => {
     await open(sampleSnapshot('QUESTION', { lockedIn: null }));
     expect(screen.getByTestId('pub-question-status')).toHaveTextContent('from the next question');

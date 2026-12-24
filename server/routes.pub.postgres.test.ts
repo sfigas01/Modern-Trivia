@@ -446,8 +446,18 @@ describe.runIf(Boolean(adminUrl))('pub mode on PostgreSQL', () => {
     await post(`${code}/pub/end`, {}, host.token);
     expect(await post(`${code}/pub/join`, { nickname: 'Late' })).toMatchObject({ status: 409 });
     expect((await newGame(ana.token)).status).toBe(403);
+    // Ana saw the first question long ago too: having just been played, it moves last.
+    await pool.query(`UPDATE room_players SET guest_seen_ids = $1 WHERE id = $2`, [
+      ['older-1', first, 'older-2'],
+      ana.playerId,
+    ]);
     const reopened = await newGame(host.token);
     expect(reopened.body.snapshot).toMatchObject({ step: 'LOBBY', ...setup });
+
+    const seen = await pool.query(`SELECT guest_seen_ids FROM room_players WHERE id = $1`, [
+      ana.playerId,
+    ]);
+    expect(seen.rows[0].guest_seen_ids).toEqual(['older-1', 'older-2', first]);
 
     // The same phone is still in, and more people can join.
     await phone.waitFor('LOBBY');

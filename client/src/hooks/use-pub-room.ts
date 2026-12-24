@@ -228,6 +228,14 @@ export function usePubRoom(session: RoomSession): UsePubRoomResult {
     networkMode: 'always',
     onError: handleError,
   });
+  // A later game in this room can ask the same question again, so forget the last
+  // answer as soon as its question is over.
+  const { reset: resetAnswer } = answer;
+  const step = received?.snapshot.step;
+  useEffect(() => {
+    if (step !== 'QUESTION') resetAnswer();
+  }, [step, resetAnswer]);
+
   const start = useMutation(actionOptions<StartPubGameRequest>('start'));
   const pause = useMutation(actionOptions<PausePubGameRequest>('pause', handleClockError));
   const skip = useMutation(actionOptions<SkipPubStepRequest>('skip', handleClockError));

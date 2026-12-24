@@ -399,7 +399,8 @@ export function registerPubRoutes(app: Express, clock: PubClock): void {
 
     await tx.delete(pubAnswers).where(eq(pubAnswers.roomId, room.id));
     // Everyone plays from the first question again. Guests' seen questions were
-    // noted when they joined, so add the ones just played.
+    // noted when they joined, so move the ones just played to the end: questions
+    // seen longest ago come back first.
     const played = room.questionIds.slice(0, room.currentQuestionIndex + 1);
     const playedArray = sql`ARRAY[${sql.join(
       played.map((id) => sql`${id}`),
@@ -412,7 +413,12 @@ export function registerPubRoutes(app: Express, clock: PubClock): void {
         ...(played.length > 0
           ? {
               guestSeenIds: sql`CASE WHEN ${roomPlayers.userId} IS NULL
-                THEN COALESCE(${roomPlayers.guestSeenIds}, '{}') || ${playedArray} END`,
+                THEN ARRAY(
+                  SELECT seen.id
+                  FROM unnest(${roomPlayers.guestSeenIds}) WITH ORDINALITY AS seen(id, position)
+                  WHERE seen.id <> ALL(${playedArray})
+                  ORDER BY seen.position
+                ) || ${playedArray} END`,
             }
           : {}),
       })
