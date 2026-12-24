@@ -161,8 +161,9 @@ function expectSpecPoints({ points, seconds }: Result, difficulty: string): void
 
 /** The final ranking on a page, as nickname and score. */
 async function finalScores(page: Page): Promise<[string, number][]> {
+  // The reveal before it also shows a ranking, but only the top 5.
+  await expect(page.getByTestId('pub-winner')).toBeVisible();
   const rows = page.locator('[data-testid^="pub-standing-"]');
-  await expect(rows.first()).toBeVisible();
   return rows.evaluateAll((elements) =>
     elements.map((element): [string, number] => [
       element.querySelector('.tc-standing__name')!.firstChild!.textContent!,
