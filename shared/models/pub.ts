@@ -147,7 +147,7 @@ export const pubViewerSchema = z.strictObject({
   isPlaying: z.boolean(),
 });
 
-// Phones count down from remainingMs and never compare clocks with the server.
+// Time left when the snapshot was made (`sentAt`).
 export const pubTimerSchema = z.strictObject({
   remainingMs: z.number().int().nonnegative(),
   durationMs: z.number().int().positive(),
@@ -196,6 +196,10 @@ const pubSnapshotBaseSchema = z.strictObject({
   mode: z.literal('pub'),
   code: roomCodeSchema,
   version: z.number().int().positive(),
+  // The server's clock, in milliseconds, when this was made. Phones compare it
+  // between snapshots to notice one that arrived late. They never assume that their
+  // own clock is right.
+  sentAt: z.number().int().positive(),
   categories: roomCategoriesSchema,
   questionCount: pubQuestionCountSchema,
   // Everyone taking part. A host who only runs the game is not listed.

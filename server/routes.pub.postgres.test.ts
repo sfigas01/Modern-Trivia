@@ -398,6 +398,31 @@ describe.runIf(Boolean(adminUrl))('pub mode on PostgreSQL', () => {
     expect((await remove(host.playerId)).status).toBe(409);
   });
 
+  it('gives the current state on request, with the same limits as the stream', async () => {
+    await startServer();
+    const { code, host, players } = await createGame(['Ana']);
+    await post(`${code}/pub/start`, {}, host.token);
+    await openQuestion(code, host);
+    const get = async (token?: string) => {
+      const response = await fetch(`${servers[0].url}/api/rooms/${code}/pub/state`, {
+        headers: token ? { 'X-Player-Token': token } : {},
+      });
+      return { status: response.status, body: (await response.json()) as Json };
+    };
+
+    const ana = await get(players[0].token);
+    expect(ana.status).toBe(200);
+    expect(ana.body.snapshot).toMatchObject({
+      step: 'QUESTION',
+      viewer: { playerId: players[0].playerId },
+      lockedIn: false,
+    });
+    expect(Math.abs(Date.now() - ana.body.snapshot.sentAt)).toBeLessThan(2_000);
+    expect(JSON.stringify(ana.body)).not.toContain(ANSWER);
+    expect((await get()).body.snapshot).toMatchObject({ step: 'QUESTION', viewer: null });
+    expect((await get('wrong')).status).toBe(401);
+  });
+
   it('ends a game from an open question without counting it', async () => {
     await startServer();
     const { code, host, players } = await createGame(['Ana']);

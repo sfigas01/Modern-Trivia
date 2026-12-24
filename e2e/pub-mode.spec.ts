@@ -57,7 +57,7 @@ test.afterAll(async () => {
 
 /** One game's browsers. They share one internet address, like phones on a pub's Wi-Fi. */
 class Pub {
-  /** Every request the server refused, apart from the two that are part of the design. */
+  /** Every request the server refused, apart from those that are part of the design. */
   readonly refused: string[] = [];
   private readonly bank = new Map<string, BankQuestion>();
 
@@ -174,7 +174,7 @@ class Pub {
       const { pathname } = new URL(response.url());
       if (status < 400) return;
       // Nobody is signed in, and the join form asks the turn-based game first.
-      if (status === 401 && pathname === '/api/auth/user') return;
+      if (status === 401 && ['/api/auth/user', '/api/admin/check'].includes(pathname)) return;
       if (status === 409 && pathname === `/api/rooms/${this.code}/join`) return;
       this.refused.push(`${status} ${pathname}`);
     });
@@ -375,5 +375,84 @@ test('20 phones on one address play a whole game without a refused request', asy
     expect(new Map(scores)).toEqual(totals);
     expect(scores.map(([, score]) => score)).toEqual(byScore(totals));
   }
+  expect(pub.refused).toEqual([]);
+});
+
+/** Makes a page's live updates behave as on some iPhones: each waits for the next (STE-345). */
+async function holdBackUpdates(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const realFetch = window.fetch;
+    window.fetch = async (...args) => {
+      const response = await realFetch(...args);
+      if (!String(args[0]).endsWith('/pub/stream') || !response.body) return response;
+      let held: Uint8Array | undefined;
+      const holdOne = new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          if (held) controller.enqueue(held);
+          held = chunk;
+        },
+      });
+      return new Response(response.body.pipeThrough(holdOne), response);
+    };
+  });
+}
+
+/** Notes when each question first appears on the page. */
+async function noteQuestions(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const shown: Record<string, number> = {};
+    Object.assign(window, { shown });
+    new MutationObserver(() => {
+      const text = document.querySelector('.tc-question__text, .tc-tv__question-text')?.textContent;
+      if (text) shown[text] ??= Date.now();
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+}
+
+test('every device shows a question together, and a player can leave and come back', async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const pub = await Pub.open(browser, '198.51.100.43');
+  const ana = await pub.join('Ana');
+  const slow = await pub.newPhone();
+  await holdBackUpdates(slow);
+  await slow.goto(`/?code=${pub.code}`);
+  await slow.getByTestId('input-nickname').fill('Slow');
+  await slow.getByTestId('button-join-room').click();
+  await expect(slow.getByText('Players (2/20)')).toBeVisible();
+
+  const pages = [pub.screen, pub.host, ana, slow];
+  await Promise.all(pages.map(noteQuestions));
+  await pub.start();
+
+  for (let number = 1; number <= 3; number++) {
+    const { question } = await pub.question(number);
+    for (const page of pages) await expect(page.getByText(question)).toBeVisible();
+    const times = await Promise.all(
+      pages.map((page) =>
+        page.evaluate(
+          (text) => (window as unknown as { shown: Record<string, number> }).shown[text],
+          question
+        )
+      )
+    );
+    const spreadMs = Math.max(...times) - Math.min(...times);
+    test.info().annotations.push({ type: 'spread', description: `${spreadMs} ms` });
+    expect(spreadMs).toBeLessThan(1_000);
+    if (number === 3) break;
+    await pub.hostButton('Skip').click();
+    await expect(pub.screen.getByText('Correct answer')).toBeVisible();
+    await pub.moveOn(number);
+  }
+
+  await ana.getByRole('button', { name: 'Exit' }).click();
+  await ana.getByRole('button', { name: 'Leave game' }).click();
+  await ana.getByRole('link', { name: 'Rejoin game' }).click();
+  await expect(ana.getByTestId('input-pub-answer')).toBeVisible();
+
+  await pub.host.getByRole('button', { name: 'Exit' }).click();
+  await pub.host.getByRole('button', { name: 'End for everyone' }).click();
+  for (const page of pages) await expect(page.getByTestId('pub-winner')).toBeVisible();
   expect(pub.refused).toEqual([]);
 });

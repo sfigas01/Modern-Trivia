@@ -200,6 +200,7 @@ export function buildPubSnapshot(
     mode: 'pub',
     code: room.code,
     version: room.version,
+    sentAt: now.getTime(),
     categories: room.category.split(','),
     questionCount: game.questionCount,
     players: players.map((player) => ({

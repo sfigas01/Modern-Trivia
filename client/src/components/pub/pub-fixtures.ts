@@ -71,7 +71,7 @@ export function sampleSnapshot(
   step: PubSnapshot['step'],
   overrides: Record<string, unknown> = {}
 ): PubSnapshot {
-  return pubSnapshotSchema.parse({ ...samples[step], ...overrides });
+  return pubSnapshotSchema.parse({ ...samples[step], sentAt: Date.now(), ...overrides });
 }
 
 export function sampleTimer(remainingMs: number, paused = false) {

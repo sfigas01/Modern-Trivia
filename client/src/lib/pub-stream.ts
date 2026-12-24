@@ -1,4 +1,4 @@
-import type { PubSnapshot } from '@shared/models/pub';
+import type { PubActionResponse, PubSnapshot } from '@shared/models/pub';
 
 import { parseResponse, type RoomActionError } from '@/hooks/use-room';
 
@@ -20,6 +20,21 @@ export function pubRoomUrl(code: string, action: string): string {
 
 export function playerTokenHeaders(token: string | null): Record<string, string> {
   return token ? { 'X-Player-Token': token } : {};
+}
+
+/** Gets the current state with an ordinary request, for when the stream runs late. */
+export async function fetchPubState(
+  code: string,
+  token: string | null,
+  signal: AbortSignal
+): Promise<PubSnapshot> {
+  const res = await fetch(pubRoomUrl(code, 'state'), {
+    credentials: 'include',
+    cache: 'no-store',
+    headers: playerTokenHeaders(token),
+    signal,
+  });
+  return (await parseResponse<PubActionResponse>(res)).snapshot;
 }
 
 /** Takes text as it arrives and returns the snapshots it completes. */

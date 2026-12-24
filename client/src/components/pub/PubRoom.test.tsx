@@ -28,6 +28,8 @@ const SESSION = { code: 'K7MPX', playerId: PLAYER_ID, token: 'secret', mode: 'pu
 let streams: ReturnType<typeof fakeStream>[];
 let streamReply: ((signal?: AbortSignal | null) => Response) | null;
 let actionReply: (action: string) => Response | Promise<Response>;
+let stateReply: () => Promise<Response>;
+let stateChecks: number;
 let actions: { action: string; body: unknown }[];
 
 function json(body: unknown, status = 200) {
@@ -74,6 +76,8 @@ beforeEach(() => {
   toastError.mockReset();
   streams = [];
   streamReply = null;
+  stateReply = () => new Promise(() => {});
+  stateChecks = 0;
   actions = [];
   actionReply = (action) =>
     action === 'answer' ? json({ lockedIn: true }) : json({ snapshot: sampleSnapshot('LOBBY') });
@@ -88,6 +92,10 @@ beforeEach(() => {
         return stream.response;
       }
       expect(init.headers).toMatchObject({ 'X-Player-Token': 'secret' });
+      if (action === 'state') {
+        stateChecks += 1;
+        return stateReply();
+      }
       actions.push({ action, body: JSON.parse(String(init.body)) });
       return actionReply(action);
     })
@@ -361,6 +369,83 @@ describe('connection', () => {
     streamReply = () => json({ message: 'Room not found' }, 404);
     streams[0].drop();
     await settle(1_000);
+    expect(screen.getByTestId('pub-winner')).toBeInTheDocument();
+  });
+});
+
+// Some iPhone browsers hold a live update back until more data arrives (STE-345).
+describe('late updates', () => {
+  it('takes the delay off the countdown, then stops relying on the stream', async () => {
+    await open(sampleSnapshot('GET_READY'));
+    await settle(7_000);
+    stateChecks = 0;
+    await send(
+      sampleSnapshot('QUESTION', {
+        version: 4,
+        sentAt: Date.now() - 4_000,
+        timer: { remainingMs: 30_000, durationMs: 30_000, paused: false },
+      })
+    );
+    expect(screen.getByTestId('text-pub-countdown')).toHaveTextContent('26 seconds left');
+
+    stateReply = async () => json({ snapshot: sampleSnapshot('REVEAL', { version: 5 }) });
+    await settle(1_500);
+    expect(stateChecks).toBe(1);
+    expect(screen.getByTestId('pub-my-result')).toBeInTheDocument();
+  });
+
+  it('asks for the question if it hasn’t arrived when the countdown ends', async () => {
+    await open(sampleSnapshot('GET_READY'));
+    stateChecks = 0;
+    stateReply = async () => json({ snapshot: sampleSnapshot('QUESTION', { version: 4 }) });
+    await settle(3_700);
+    expect(stateChecks).toBe(0);
+    await settle(100);
+    expect(stateChecks).toBe(1);
+    expect(screen.getByText('Example question?')).toBeInTheDocument();
+  });
+
+  it('opens from a check if the stream shows nothing, and keeps trying after a failure', async () => {
+    stateReply = () => Promise.reject(new TypeError('Failed to fetch'));
+    await open();
+    expect(stateChecks).toBe(1);
+    stateReply = async () => json({ snapshot: sampleSnapshot('LOBBY') });
+    await settle(1_500);
+    expect(screen.getByText('K7MPX')).toBeInTheDocument();
+    // On time and with nothing due, it goes back to only listening.
+    await settle(20_000);
+    expect(stateChecks).toBe(2);
+  });
+});
+
+describe('leaving', () => {
+  it.each(['LOBBY', 'GET_READY', 'QUESTION', 'REVEAL', 'LEADERBOARD'] as const)(
+    'lets a player leave from %s and keeps the way back',
+    async (step) => {
+      window.history.replaceState(null, '', '/room/K7MPX');
+      await open(sampleSnapshot(step));
+      await click('Exit');
+      await click('Keep playing');
+      expect(window.location.pathname).toBe('/room/K7MPX');
+      await click('Exit');
+      expect(screen.queryByRole('button', { name: 'End for everyone' })).toBeNull();
+      await click('Leave game');
+      expect(window.location.pathname).toBe('/');
+      expect(getRoomSession('K7MPX')).not.toBeNull();
+      expect(actions).toEqual([]);
+    }
+  );
+
+  it('lets the host end the game for everyone, or leave it running', async () => {
+    window.history.replaceState(null, '', '/room/K7MPX');
+    await open(sampleSnapshot('QUESTION', AS_HOST));
+    actionReply = () =>
+      json({ snapshot: sampleSnapshot('FINAL_RESULTS', { version: 4, ...AS_HOST }) });
+    await click('Exit');
+    expect(screen.getByRole('button', { name: 'Leave it running' })).toBeInTheDocument();
+    await click('End for everyone');
+    expect(actions).toEqual([{ action: 'end', body: {} }]);
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByTestId('pub-winner')).toBeInTheDocument();
   });
 });

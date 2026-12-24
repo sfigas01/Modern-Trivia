@@ -95,7 +95,7 @@ async function bumpVersion(tx: RoomTransaction, roomId: string): Promise<void> {
 }
 
 export function registerPubRoutes(app: Express, clock: PubClock): void {
-  const snapshotFor = (state: PubState, viewerId: string) =>
+  const snapshotFor = (state: PubState, viewerId: string | null) =>
     buildPubSnapshot(state, viewerId, clock.streams.hasPlayer, new Date());
 
   /** A host control: checks the room and the host, makes the change, replies. */
@@ -247,6 +247,26 @@ export function registerPubRoutes(app: Express, clock: PubClock): void {
       await clock.updateInBackground(room.id);
     } catch (error) {
       sendRoomError(res, error, 'Error opening pub stream:');
+    }
+  });
+
+  // What the stream would send now, as an ordinary response. Pages ask for it when
+  // the stream seems to be running late.
+  app.get('/api/rooms/:code/pub/state', async (req, res) => {
+    try {
+      const code = parseRoomCode(req.params.code);
+      const [found] = await db.select().from(rooms).where(eq(rooms.code, code)).limit(1);
+      const room = requirePubRoom(found);
+      const player =
+        req.get('X-Player-Token') === undefined ? null : await authenticateRoomPlayer(req, room.id);
+      const state = await clock.update(room.id);
+      if (!state) throw new RoomRouteError(404, 'Room expired');
+      res.set('Cache-Control', 'no-store');
+      return res.json(
+        pubActionResponseSchema.parse({ snapshot: snapshotFor(state, player?.id ?? null) })
+      );
+    } catch (error) {
+      return sendRoomError(res, error, 'Error reading pub state:');
     }
   });
 

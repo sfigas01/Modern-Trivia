@@ -15,6 +15,7 @@ const PLAYER_ID = '10000000-0000-4000-8000-000000000002';
 const base = {
   mode: 'pub',
   code: 'K7MPX',
+  sentAt: 1_790_000_000_000,
   version: 3,
   categories: ['All'],
   questionCount: 20,

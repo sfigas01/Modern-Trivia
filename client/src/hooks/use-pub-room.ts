@@ -15,15 +15,48 @@ import type {
 } from '@shared/models/pub';
 
 import { isRoomConflict, parseResponse, type RoomActionError } from '@/hooks/use-room';
-import { openPubStream, playerTokenHeaders, pubRoomUrl, type PubStream } from '@/lib/pub-stream';
+import {
+  fetchPubState,
+  openPubStream,
+  playerTokenHeaders,
+  pubRoomUrl,
+  type PubStream,
+} from '@/lib/pub-stream';
 import type { RoomSession } from '@/lib/room-session';
 
 const ACTION_TIMEOUT_MS = 8_000;
 
+// Some browsers, mainly on iPhones, can hold back a live update (STE-345). These
+// say when to ask for the state instead of waiting for the stream.
+/** The server takes answers for 1.5 s after zero, so a question ends that much later. */
+const LATE_ANSWER_MS = 1_500;
+const OVERDUE_MS = 750;
+const LATE_ARRIVAL_MS = 1_000;
+/** On a device where updates have arrived late. 40 requests a minute, of 100 allowed. */
+const CHECK_INTERVAL_MS = 1_500;
+
 interface ReceivedSnapshot {
   snapshot: PubSnapshot;
-  /** `performance.now()` on arrival. Countdowns run from here, not from a wall clock. */
+  /**
+   * `performance.now()` when this should have arrived. Countdowns run from here, so
+   * they match on every device even if an update was held up on the way.
+   */
   receivedAt: number;
+}
+
+/** The same version can come twice, because it doesn't count phones coming and going. */
+function isOlder(a: PubSnapshot, b: PubSnapshot): boolean {
+  return a.version === b.version ? a.sentAt < b.sentAt : a.version < b.version;
+}
+
+/** How long after `received` to ask for the state, or null to rely on the stream. */
+function checkDelayMs({ snapshot, receivedAt }: ReceivedSnapshot, isStreamLate: boolean) {
+  if (snapshot.step === 'FINAL_RESULTS') return null;
+  if (isStreamLate) return CHECK_INTERVAL_MS;
+  if (!('timer' in snapshot) || snapshot.timer.paused) return null;
+  const graceMs = snapshot.step === 'QUESTION' ? LATE_ANSWER_MS : 0;
+  const endsAt = receivedAt + snapshot.timer.remainingMs + graceMs;
+  return Math.max(endsAt - performance.now(), 0) + OVERDUE_MS;
 }
 
 export interface UsePubStreamResult {
@@ -40,15 +73,20 @@ export function usePubStream(code: string, token: string | null): UsePubStreamRe
   const [received, setReceived] = useState<ReceivedSnapshot>();
   const [isReconnecting, setIsReconnecting] = useState(false);
   const [refusal, setRefusal] = useState<RoomActionError | null>(null);
+  const [isStreamLate, setIsStreamLate] = useState(false);
+  const [failedChecks, setFailedChecks] = useState(0);
   const streamRef = useRef<PubStream | null>(null);
+  // This device's clock minus the server's, from the fastest delivery so far.
+  const clockOffsetRef = useRef(Infinity);
 
-  // An action's response and the stream can arrive out of order, so never go back
-  // to an older version. The same version again is still useful after reconnecting:
-  // it carries a fresh countdown.
+  // An action's response, a check and the stream can arrive out of order.
   const applySnapshot = useCallback((snapshot: PubSnapshot) => {
-    const receivedAt = performance.now();
+    const arrivedAt = performance.now();
+    clockOffsetRef.current = Math.min(clockOffsetRef.current, arrivedAt - snapshot.sentAt);
+    const receivedAt = snapshot.sentAt + clockOffsetRef.current;
+    if (arrivedAt - receivedAt > LATE_ARRIVAL_MS) setIsStreamLate(true);
     setReceived((current) =>
-      current && current.snapshot.version > snapshot.version ? current : { snapshot, receivedAt }
+      current && isOlder(snapshot, current.snapshot) ? current : { snapshot, receivedAt }
     );
   }, []);
 
@@ -82,6 +120,33 @@ export function usePubStream(code: string, token: string | null): UsePubStreamRe
       streamRef.current = null;
     };
   }, [code, token, applySnapshot]);
+
+  // Ask at once on opening, which also sets the clock, then whenever an update is due.
+  const isOver = refusal !== null;
+  useEffect(() => {
+    const delayMs = received ? checkDelayMs(received, isStreamLate) : 0;
+    if (isOver || delayMs === null) return;
+    let isCurrent = true;
+    const request = new AbortController();
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const timer = setTimeout(
+      () => {
+        timeout = setTimeout(() => request.abort(), ACTION_TIMEOUT_MS);
+        fetchPubState(code, token, request.signal)
+          .then((snapshot) => !request.signal.aborted && applySnapshot(snapshot))
+          // The stream deals with lost connections and refusals; just try again.
+          .catch(() => isCurrent && setFailedChecks((count) => count + 1))
+          .finally(() => clearTimeout(timeout));
+      },
+      failedChecks > 0 ? Math.max(delayMs, CHECK_INTERVAL_MS) : delayMs
+    );
+    return () => {
+      isCurrent = false;
+      clearTimeout(timer);
+      clearTimeout(timeout);
+      request.abort();
+    };
+  }, [code, token, received, isStreamLate, isOver, failedChecks, applySnapshot]);
 
   return { received, isReconnecting, refusal, applySnapshot, reconnect };
 }
