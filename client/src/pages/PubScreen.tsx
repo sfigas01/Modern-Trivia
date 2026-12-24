@@ -13,7 +13,7 @@ import { PubCountdown } from '@/components/pub/PubCountdown';
 import { PubPlayers } from '@/components/pub/PubPlayers';
 import { PubQr } from '@/components/pub/PubQr';
 import { PubStandings } from '@/components/pub/PubStandings';
-import { categoriesLabel, plural, winnerLabel } from '@/components/pub/pub-format';
+import { categoriesLabel, nicknamesOf, plural, winnerLabel } from '@/components/pub/pub-format';
 import { usePubStream } from '@/hooks/use-pub-room';
 import { isRoomCode } from '@/lib/room-code';
 import '@/components/pub/pub.css';
@@ -28,9 +28,8 @@ const COUNTDOWN_LABELS: Record<
   Extract<PubSnapshot, { timer: PubTimer }>['step'],
   (seconds: number) => string
 > = {
-  GET_READY: (seconds) => (seconds > 0 ? `Starts in ${seconds}` : 'Here it comes…'),
+  GET_READY: (seconds) => (seconds > 0 ? `Answer in ${seconds}` : 'Here it comes…'),
   QUESTION: (seconds) => (seconds > 0 ? `${plural(seconds, 'second')} left` : 'Time’s up'),
-  REVEAL: (seconds) => (seconds > 0 ? `Moving on in ${seconds}` : 'Moving on…'),
   LEADERBOARD: (seconds) => (seconds > 0 ? `Moving on in ${seconds}` : 'Moving on…'),
 };
 
@@ -74,24 +73,27 @@ function LiveScreen({ code }: { code: string }) {
           Reconnecting…
         </div>
       )}
-      {'timer' in snapshot && (
+      {'questionIndex' in snapshot && (
         <header className="tc-tv__top">
           <div className="tc-tv__progress">
             <p className="tc-tv__count">
               Question {snapshot.questionIndex + 1} of {snapshot.questionCount}
             </p>
-            <PubCountdown
-              timer={snapshot.timer}
-              receivedAt={received.receivedAt}
-              label={COUNTDOWN_LABELS[snapshot.step]}
-            />
+            {'timer' in snapshot && (
+              <PubCountdown
+                timer={snapshot.timer}
+                receivedAt={received.receivedAt}
+                label={COUNTDOWN_LABELS[snapshot.step]}
+              />
+            )}
           </div>
           <JoinCard code={snapshot.code} />
         </header>
       )}
       {snapshot.step === 'LOBBY' && <Lobby snapshot={snapshot} />}
-      {snapshot.step === 'GET_READY' && <GetReady snapshot={snapshot} />}
-      {snapshot.step === 'QUESTION' && <Question snapshot={snapshot} />}
+      {(snapshot.step === 'GET_READY' || snapshot.step === 'QUESTION') && (
+        <Question snapshot={snapshot} />
+      )}
       {snapshot.step === 'REVEAL' && <Reveal snapshot={snapshot} />}
       {snapshot.step === 'LEADERBOARD' && <Leaderboard snapshot={snapshot} />}
       {snapshot.step === 'FINAL_RESULTS' && <FinalResults snapshot={snapshot} />}
@@ -158,46 +160,36 @@ function Lobby({ snapshot }: { snapshot: SnapshotFor<'LOBBY'> }) {
   );
 }
 
-function QuestionChips({ question }: Pick<SnapshotFor<'GET_READY'>, 'question'>) {
-  return (
-    <div className="tc-chips">
-      <PixelChip>{question.category}</PixelChip>
-      <PixelChip tone={question.difficulty.toLowerCase() as 'easy' | 'medium' | 'hard'}>
-        {question.difficulty}
-      </PixelChip>
-      <PixelChip tone="magenta">Up to {question.maxPoints} points</PixelChip>
-    </div>
-  );
-}
-
-function GetReady({ snapshot }: { snapshot: SnapshotFor<'GET_READY'> }) {
-  return (
-    <div className="tc-tv__center">
-      <h1 className="tc-game-over">Get ready</h1>
-      <QuestionChips question={snapshot.question} />
-    </div>
-  );
-}
-
-function Question({ snapshot }: { snapshot: SnapshotFor<'QUESTION'> }) {
-  const { answeredCount, players, question } = snapshot;
+/** Shown with time to read it first, then while people answer. */
+function Question({ snapshot }: { snapshot: SnapshotFor<'GET_READY' | 'QUESTION'> }) {
+  const { players, question } = snapshot;
   return (
     <>
       <section className="tc-frame tc-tv__question" aria-label="Question">
-        <QuestionChips question={question} />
+        <div className="tc-chips">
+          <PixelChip>{question.category}</PixelChip>
+          <PixelChip tone={question.difficulty.toLowerCase() as 'easy' | 'medium' | 'hard'}>
+            {question.difficulty}
+          </PixelChip>
+          <PixelChip tone="magenta">Up to {question.maxPoints} points</PixelChip>
+        </div>
         <h1 className="tc-tv__question-text" data-size={textSize(question.question, 110, 220)}>
           {question.question}
         </h1>
       </section>
-      <p className="tc-tagline" data-testid="pub-screen-answered">
-        {answeredCount} of {players.length} have answered
-      </p>
+      {snapshot.step === 'QUESTION' ? (
+        <p className="tc-tagline" data-testid="pub-screen-answered">
+          {snapshot.answeredCount} of {players.length} have answered
+        </p>
+      ) : (
+        <p className="tc-tagline">Read the question. Answering opens soon.</p>
+      )}
     </>
   );
 }
 
 function Reveal({ snapshot }: { snapshot: SnapshotFor<'REVEAL'> }) {
-  const { correctCount, players, question, top } = snapshot;
+  const { correctPlayerIds, players, question, top } = snapshot;
   return (
     <div className="tc-tv__split">
       <div className="tc-tv__answer">
@@ -208,7 +200,7 @@ function Reveal({ snapshot }: { snapshot: SnapshotFor<'REVEAL'> }) {
           <div className="tc-tv__answer-top">
             <p className="tc-verdict__label">Correct answer</p>
             <p className="tc-tv__text">
-              {correctCount} of {players.length} got it right
+              {correctPlayerIds.length} of {players.length} got it right
             </p>
           </div>
           <p
@@ -222,7 +214,14 @@ function Reveal({ snapshot }: { snapshot: SnapshotFor<'REVEAL'> }) {
           <p>{question.explanation}</p>
         </div>
       </div>
-      <Standings title={`Top ${top.length}`} standings={top} />
+      <div className="tc-tv__answer">
+        {correctPlayerIds.length > 0 && (
+          <div className="tc-sub tc-tv__correct" data-testid="pub-correct-players">
+            <p>Got it right: {nicknamesOf(correctPlayerIds, players)}</p>
+          </div>
+        )}
+        <Standings title={`Top ${top.length}`} standings={top} />
+      </div>
     </div>
   );
 }

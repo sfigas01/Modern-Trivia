@@ -242,16 +242,17 @@ export function buildPubSnapshot(
   }
 
   if (!question) throw new Error(`Question ${questionIndex} of room ${room.id} not found`);
-  const preview = {
+  const openQuestion = {
+    id: question.id,
+    question: question.question,
     category: question.category,
     difficulty: question.difficulty,
     maxPoints: PUB_MAX_POINTS[question.difficulty as keyof typeof PUB_MAX_POINTS],
   };
   if (game.step === 'GET_READY') {
-    return pubSnapshotSchema.parse({ ...timed, step: 'GET_READY', question: preview });
+    return pubSnapshotSchema.parse({ ...timed, step: 'GET_READY', question: openQuestion });
   }
 
-  const openQuestion = { ...preview, id: question.id, question: question.question };
   const playerIds = new Set(players.map((player) => player.id));
   const answers = currentAnswers(state).filter((answer) => playerIds.has(answer.playerId));
   const myAnswer = answers.find((answer) => answer.playerId === viewerId);
@@ -268,10 +269,14 @@ export function buildPubSnapshot(
 
   const ranking = standings();
   return pubSnapshotSchema.parse({
-    ...timed,
+    ...base,
+    questionIndex,
     step: 'REVEAL',
     question: { ...openQuestion, answer: question.answer, explanation: question.explanation },
-    correctCount: answers.filter((answer) => answer.verdict === 'CORRECT').length,
+    correctPlayerIds: answers
+      .filter((answer) => answer.verdict === 'CORRECT')
+      .sort((a, b) => a.answerMs - b.answerMs)
+      .map((answer) => answer.playerId),
     top: ranking.slice(0, PUB_REVEAL_TOP_SIZE),
     myResult: myAnswer
       ? {

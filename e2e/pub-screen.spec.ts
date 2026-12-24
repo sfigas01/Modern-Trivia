@@ -14,6 +14,7 @@ const base = {
   mode: 'pub' as const,
   code: CODE,
   version: 1,
+  sentAt: 1_790_000_000_000,
   categories: ['All'] as PubSnapshot['categories'],
   questionCount: 20 as const,
   viewer: null,
@@ -29,12 +30,13 @@ const timed = {
   questionIndex: 14,
   timer: { remainingMs: 9_000, durationMs: 30_000, paused: true },
 };
-const preview = {
+const question = {
+  id: 'q-1',
+  question: `${words(300)}?`,
   category: 'History & Geography' as const,
   difficulty: 'Medium' as const,
   maxPoints: 200,
 };
-const question = { ...preview, id: 'q-1', question: `${words(300)}?` };
 const standings = base.players.map(({ id, nickname }, i) => ({
   rank: i + 1,
   playerId: id,
@@ -45,13 +47,14 @@ const standings = base.players.map(({ id, nickname }, i) => ({
 
 const FULLEST: PubSnapshot[] = [
   { ...base, step: 'LOBBY' },
-  { ...timed, step: 'GET_READY', question: preview },
+  { ...timed, step: 'GET_READY', question },
   { ...timed, step: 'QUESTION', question, answeredCount: 12, lockedIn: null },
   {
-    ...timed,
+    ...base,
+    questionIndex: 14,
     step: 'REVEAL',
     question: { ...question, answer: words(60), explanation: words(450) },
-    correctCount: 12,
+    correctPlayerIds: base.players.map(({ id }) => id),
     top: standings.slice(0, 5),
     myResult: null,
     myStanding: null,
@@ -146,7 +149,8 @@ test('follows a real game from the host’s lobby to the end', async ({ page, re
   await expect(shared.getByText('Ben')).toBeVisible();
 
   await post(`${code}/pub/start`, {}, token);
-  await expect(shared.getByRole('heading', { name: 'Get ready' })).toBeVisible();
+  await expect(shared.getByText(/^Answer in/)).toBeVisible();
+  await post(`${code}/pub/skip`, { step: 'GET_READY', questionIndex: 0 }, token);
   await expect(shared.getByTestId('pub-screen-answered')).toHaveText('0 of 2 have answered');
 
   await post(`${code}/pub/skip`, { step: 'QUESTION', questionIndex: 0 }, token);

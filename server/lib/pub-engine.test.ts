@@ -149,9 +149,8 @@ describe('step order', () => {
 
 describe('step clock', () => {
   it.each<[PubStep, number, PubStep, number]>([
-    ['LOBBY', 0, 'GET_READY', 3_000],
+    ['LOBBY', 0, 'GET_READY', 10_000],
     ['GET_READY', 0, 'QUESTION', 30_000],
-    ['QUESTION', 0, 'REVEAL', 8_000],
     ['REVEAL', 4, 'LEADERBOARD', 10_000],
   ])('after %s (question %i), %s lasts %i ms', (step, questionIndex, next, duration) => {
     const state = advancePubGame({ step, questionIndex }, 20, start);
@@ -164,9 +163,10 @@ describe('step clock', () => {
     });
   });
 
-  it('has no timer in the lobby or the final results', () => {
+  it('has no timer in the lobby, the reveal or the final results', () => {
+    const reveal = advancePubGame(openQuestion, 20, start);
     const final = advancePubGame({ step: 'REVEAL', questionIndex: 9 }, 10, start);
-    for (const state of [lobby, final]) {
+    for (const state of [lobby, reveal, final]) {
       expect(state.stepDeadlineAt).toBeNull();
       expect(pubTimer(state, start)).toBeNull();
       expect(pubStepEndsAt(state)).toBeNull();
@@ -181,9 +181,9 @@ describe('step clock', () => {
   });
 
   it('ends other steps exactly at their deadline', () => {
-    const reveal = advancePubGame(openQuestion, 20, start);
-    expect(isPubStepOver(reveal, after(7_999))).toBe(false);
-    expect(isPubStepOver(reveal, after(8_000))).toBe(true);
+    const leaderboard = advancePubGame({ step: 'REVEAL', questionIndex: 4 }, 20, start);
+    expect(isPubStepOver(leaderboard, after(9_999))).toBe(false);
+    expect(isPubStepOver(leaderboard, after(10_000))).toBe(true);
   });
 });
 
@@ -224,10 +224,11 @@ describe('pause and resume', () => {
   });
 
   it('starts the next step running when a paused step is skipped', () => {
-    expect(advancePubGame(paused, 20, after(60_000))).toEqual({
-      step: 'REVEAL',
+    const reading = advancePubGame({ step: 'LOBBY', questionIndex: 0 }, 20, start);
+    expect(advancePubGame(pausePubGame(reading, after(2_000)), 20, after(60_000))).toEqual({
+      step: 'QUESTION',
       questionIndex: 0,
-      stepDeadlineAt: after(68_000),
+      stepDeadlineAt: after(90_000),
       pausedRemainingMs: null,
     });
   });

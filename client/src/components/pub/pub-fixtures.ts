@@ -20,8 +20,13 @@ const base = {
   ],
   viewer: { playerId: PLAYER_ID, isHost: false, isPlaying: true },
 };
-const preview = { category: 'History & Geography', difficulty: 'Medium', maxPoints: 200 };
-const openQuestion = { ...preview, id: 'q-7', question: 'Example question?' };
+const openQuestion = {
+  id: 'q-7',
+  category: 'History & Geography',
+  difficulty: 'Medium',
+  maxPoints: 200,
+  question: 'Example question?',
+};
 
 function timed(remainingMs: number, durationMs: number) {
   return { ...base, questionIndex: 6, timer: { remainingMs, durationMs, paused: false } };
@@ -37,7 +42,7 @@ const standings = [
 
 const samples = {
   LOBBY: { ...base, step: 'LOBBY' },
-  GET_READY: { ...timed(3_000, 3_000), step: 'GET_READY', question: preview },
+  GET_READY: { ...timed(10_000, 10_000), step: 'GET_READY', question: openQuestion },
   QUESTION: {
     ...timed(18_000, 30_000),
     step: 'QUESTION',
@@ -46,10 +51,11 @@ const samples = {
     lockedIn: false,
   },
   REVEAL: {
-    ...timed(8_000, 8_000),
+    ...base,
+    questionIndex: 6,
     step: 'REVEAL',
     question: { ...openQuestion, answer: 'Sample answer', explanation: 'Sample explanation.' },
-    correctCount: 1,
+    correctPlayerIds: [OTHER_ID],
     top: standings,
     myResult: { submittedAnswer: 'my guess', verdict: 'CORRECT', points: 170, answerMs: 16_000 },
     myStanding: standings[1],

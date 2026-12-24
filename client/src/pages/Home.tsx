@@ -64,7 +64,8 @@ async function checkPubRoom({ code, token }: RoomSession, signal: AbortSignal): 
     const stream = openPubStream({
       code,
       token,
-      onSnapshot: ({ step }) => finish(step === 'FINAL_RESULTS' ? 'gone' : 'open'),
+      // After the final results the host may start another game, so keep the session.
+      onSnapshot: ({ step }) => finish(step === 'FINAL_RESULTS' ? 'unknown' : 'open'),
       onDrop: () => finish('unknown'),
       onRefused: ({ status }) => finish(status === 401 || status === 404 ? 'gone' : 'unknown'),
     });
@@ -91,8 +92,8 @@ function useRejoinableSession(enabled: boolean): RoomSession | null {
           if (leaving.signal.aborted) return;
           if (result === 'gone') clearRoomSession(candidate.code);
           if (result === 'open') setSession((current) => current ?? candidate);
-          // 'unknown' is usually a network error: keep the session and just
-          // don't offer it this time.
+          // 'unknown' is a network error or a finished pub game: keep the session
+          // and just don't offer it this time.
         })
         .catch(() => {
           // The stream reader failed to download; same as 'unknown'.

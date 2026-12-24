@@ -64,11 +64,13 @@ describe('each step', () => {
     expect(screen.getByText('Olu')).toBeInTheDocument();
   });
 
-  it('get ready: shows category, difficulty and points', async () => {
+  it('get ready: shows the question with time to read it', async () => {
     await open('GET_READY');
     expect(screen.getByText('History & Geography')).toBeInTheDocument();
     expect(screen.getByText('Up to 200 points')).toBeInTheDocument();
-    expect(screen.getByTestId('text-pub-countdown')).toHaveTextContent('Starts in 3');
+    expect(screen.getByTestId('text-pub-countdown')).toHaveTextContent('Answer in 10');
+    expect(screen.getByText('Example question?')).toBeInTheDocument();
+    expect(screen.queryByTestId('pub-screen-answered')).toBeNull();
   });
 
   it('question: shows the time left and how many have answered', async () => {
@@ -84,6 +86,8 @@ describe('each step', () => {
     expect(screen.getByText('Sample answer')).toBeInTheDocument();
     expect(screen.getByText('Sample explanation.')).toBeInTheDocument();
     expect(screen.getByText('1 of 3 got it right')).toBeInTheDocument();
+    expect(screen.getByTestId('pub-correct-players')).toHaveTextContent('Olu');
+    expect(screen.queryByRole('timer')).toBeNull();
     expect(screen.getByText('1,120')).toBeInTheDocument();
   });
 

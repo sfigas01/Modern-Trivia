@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 // "Rejoin game" on the home page for pub rooms (STE-344), against the real server.
 
-test('a player returns to a pub game from the home page until it ends', async ({
+test('a player returns to a pub game from the home page while it is on', async ({
   page,
   request,
 }) => {
@@ -10,9 +10,9 @@ test('a player returns to a pub game from the home page until it ends', async ({
     data: { nickname: 'Host', categories: ['All'], questionCount: 10 },
   });
   const { code, token } = await created.json();
-  const hostAction = (action: string) =>
+  const hostAction = (action: string, data = {}) =>
     request.post(`/api/rooms/${code}/pub/${action}`, {
-      data: {},
+      data,
       headers: { 'X-Player-Token': token },
     });
   const rejoin = page.getByTestId('button-rejoin-room');
@@ -29,9 +29,14 @@ test('a player returns to a pub game from the home page until it ends', async ({
   await expect(page).toHaveURL(`/room/${code}`);
 
   expect((await hostAction('end')).status()).toBe(200);
+  // It isn't offered now, but the join link still leads back for the next game.
+  const checked = page.waitForResponse((response) => response.url().endsWith('/pub/stream'));
   await page.goto('/');
-  await expect
-    .poll(() => page.evaluate((key) => localStorage.getItem(key), `trivia:room-session:${code}`))
-    .toBeNull();
+  await checked;
   await expect(rejoin).toBeHidden();
+  const setup = { categories: ['All'], questionCount: 10 };
+  expect((await hostAction('new-game', setup)).status()).toBe(200);
+  await page.goto(`/?code=${code}`);
+  await expect(page).toHaveURL(`/room/${code}`);
+  await expect(page.getByText(/You’re in!/)).toBeVisible();
 });

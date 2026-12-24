@@ -27,8 +27,7 @@ export default function PubRoom({ code, session }: { code: string; session: Room
   const [isHostMenuOpen, setIsHostMenuOpen] = useState(false);
 
   const { isAuthenticated, isLoading: authLoading } = useAuth();
-  const shownQuestionId =
-    snapshot?.step === 'QUESTION' || snapshot?.step === 'REVEAL' ? snapshot.question.id : null;
+  const shownQuestionId = snapshot && 'question' in snapshot ? snapshot.question.id : null;
   useRecordRoomQuestion(shownQuestionId, isAuthenticated, authLoading);
 
   // Removed from the game, or the room is gone: this session can't be used again.
@@ -67,7 +66,7 @@ export default function PubRoom({ code, session }: { code: string; session: Room
   const { receivedAt } = received;
   const isHost = snapshot.viewer?.isHost === true;
   const exit = <PubExit isHost={isHost} end={room.end} />;
-  const timedSnapshot = 'timer' in snapshot ? snapshot : null;
+  const gameSnapshot = 'questionIndex' in snapshot ? snapshot : null;
 
   return (
     <PixelScreen>
@@ -89,29 +88,23 @@ export default function PubRoom({ code, session }: { code: string; session: Room
           {snapshot.step === 'GET_READY' && (
             <PubGetReady snapshot={snapshot} receivedAt={receivedAt} />
           )}
-          {snapshot.step === 'REVEAL' && (
-            <PubReveal room={room} snapshot={snapshot} receivedAt={receivedAt} />
-          )}
+          {snapshot.step === 'REVEAL' && <PubReveal room={room} snapshot={snapshot} />}
           {snapshot.step === 'LEADERBOARD' && (
             <PubLeaderboard snapshot={snapshot} receivedAt={receivedAt} />
           )}
-          {snapshot.step === 'FINAL_RESULTS' && <PubFinalResults snapshot={snapshot} />}
-          {isHost && timedSnapshot && (
+          {snapshot.step === 'FINAL_RESULTS' && <PubFinalResults room={room} snapshot={snapshot} />}
+          {isHost && gameSnapshot && (
             <PubHostBar
               room={room}
-              snapshot={timedSnapshot}
+              snapshot={gameSnapshot}
               onOpenMenu={() => setIsHostMenuOpen(true)}
             />
           )}
         </>
       )}
 
-      {isHost && timedSnapshot && isHostMenuOpen && (
-        <PubHostMenu
-          room={room}
-          snapshot={timedSnapshot}
-          onClose={() => setIsHostMenuOpen(false)}
-        />
+      {isHost && gameSnapshot && isHostMenuOpen && (
+        <PubHostMenu room={room} snapshot={gameSnapshot} onClose={() => setIsHostMenuOpen(false)} />
       )}
     </PixelScreen>
   );

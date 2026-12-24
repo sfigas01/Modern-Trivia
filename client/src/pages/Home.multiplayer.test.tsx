@@ -310,7 +310,6 @@ describe('Home page with VITE_MULTIPLAYER enabled', () => {
       );
 
       it.each([
-        ['has finished', () => pubSnapshot('FINAL_RESULTS')],
         ['no longer exists', () => refusal(404)],
         ['removed this player', () => refusal(401)],
       ])('forgets a pub room that %s', async (_case, respond) => {
@@ -321,8 +320,11 @@ describe('Home page with VITE_MULTIPLAYER enabled', () => {
         expect(screen.queryByTestId('button-rejoin-room')).toBeNull();
       });
 
-      it('keeps the session but offers nothing when the server has a problem', async () => {
-        const fetchMock = createRoomsFetchMock({ [STREAM]: refusal(503) });
+      it.each([
+        ['the server has a problem', () => refusal(503)],
+        ['the game has finished, as another may start', () => pubSnapshot('FINAL_RESULTS')],
+      ])('keeps the session but offers nothing when %s', async (_case, respond) => {
+        const fetchMock = createRoomsFetchMock({ [STREAM]: respond() });
         vi.stubGlobal('fetch', fetchMock);
         renderHome();
 

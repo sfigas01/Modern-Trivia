@@ -120,7 +120,8 @@ export function PixelCategoryGrid({
 }: {
   categories: string[];
   selected: string[];
-  counts: Record<string, number>;
+  /** Left out where the question bank isn't loaded. */
+  counts?: Record<string, number>;
   onToggle: (category: string) => void;
   disabled?: boolean;
 }) {
@@ -136,8 +137,13 @@ export function PixelCategoryGrid({
           onClick={() => onToggle(category)}
           disabled={disabled}
         >
-          <span className="tc-cat__name">{category}</span>{' '}
-          <span className="tc-slot__count">({counts[category] || 0})</span>
+          <span className="tc-cat__name">{category}</span>
+          {counts && (
+            <>
+              {' '}
+              <span className="tc-slot__count">({counts[category] || 0})</span>
+            </>
+          )}
         </button>
       ))}
     </div>
