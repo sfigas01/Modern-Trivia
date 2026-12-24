@@ -21,7 +21,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MULTIPLAYER, PIXEL_UI } from '@/lib/featureFlags';
+import { MULTIPLAYER, PIXEL_UI, PUB_MODE } from '@/lib/featureFlags';
 import { isRoomCode } from '@/lib/room-code';
 
 // The pixel redesign (STE-128) loads as its own chunk, so its styles and
@@ -34,6 +34,44 @@ const PixelSoloSetup = lazy(() =>
 );
 const pixelFallback = <div className="min-h-screen bg-[#4aa3f7]" />;
 
+type RoomCheck = 'open' | 'gone' | 'unknown';
+
+async function checkTurnsRoom({ code, token }: RoomSession): Promise<RoomCheck> {
+  try {
+    const res = await fetch(`/api/rooms/${encodeURIComponent(code)}`, {
+      headers: { 'X-Player-Token': token },
+    });
+    if (res.status === 404 || res.status === 401) return 'gone';
+    if (!res.ok) return 'unknown';
+    const data = await res.json();
+    return data.status === 'abandoned' || data.status === 'finished' ? 'gone' : 'open';
+  } catch {
+    return 'unknown';
+  }
+}
+
+// A pub room's state comes only from its live stream, so read one snapshot and
+// hang up. The reader downloads on demand to keep it out of the first download.
+async function checkPubRoom({ code, token }: RoomSession, signal: AbortSignal): Promise<RoomCheck> {
+  const { openPubStream } = await import('@/lib/pub-stream');
+  if (signal.aborted) return 'unknown';
+
+  return new Promise((resolve) => {
+    const finish = (result: RoomCheck) => {
+      stream.close();
+      resolve(result);
+    };
+    const stream = openPubStream({
+      code,
+      token,
+      onSnapshot: ({ step }) => finish(step === 'FINAL_RESULTS' ? 'gone' : 'open'),
+      onDrop: () => finish('unknown'),
+      onRefused: ({ status }) => finish(status === 401 || status === 404 ? 'gone' : 'unknown'),
+    });
+    signal.addEventListener('abort', () => finish('unknown'));
+  });
+}
+
 // A stored room session may point at a room that has since been closed or
 // expired. Validate against the server before offering it as a rejoin target.
 function useRejoinableSession(enabled: boolean): RoomSession | null {
@@ -41,35 +79,27 @@ function useRejoinableSession(enabled: boolean): RoomSession | null {
 
   useEffect(() => {
     if (!enabled) return;
-    const candidate = listRoomSessions()[0];
-    if (!candidate) return;
+    const leaving = new AbortController();
 
-    let cancelled = false;
-    fetch(`/api/rooms/${encodeURIComponent(candidate.code)}`, {
-      headers: { 'X-Player-Token': candidate.token },
-    })
-      .then(async (res) => {
-        if (cancelled) return;
-        if (res.status === 404 || res.status === 401) {
-          clearRoomSession(candidate.code);
-          return;
-        }
-        if (!res.ok) return;
-        const data = await res.json();
-        if (data.status === 'abandoned' || data.status === 'finished') {
-          clearRoomSession(candidate.code);
-          return;
-        }
-        setSession(candidate);
-      })
-      .catch(() => {
-        // Transient network error — leave the stored session alone and
-        // simply don't offer the rejoin chip this time.
-      });
+    // Check every saved room, so one that can't be rejoined doesn't hide another.
+    for (const candidate of listRoomSessions()) {
+      const isPub = candidate.mode === 'pub';
+      if (isPub && !PUB_MODE) continue;
 
-    return () => {
-      cancelled = true;
-    };
+      (isPub ? checkPubRoom(candidate, leaving.signal) : checkTurnsRoom(candidate))
+        .then((result) => {
+          if (leaving.signal.aborted) return;
+          if (result === 'gone') clearRoomSession(candidate.code);
+          if (result === 'open') setSession((current) => current ?? candidate);
+          // 'unknown' is usually a network error: keep the session and just
+          // don't offer it this time.
+        })
+        .catch(() => {
+          // The stream reader failed to download; same as 'unknown'.
+        });
+    }
+
+    return () => leaving.abort();
   }, [enabled]);
 
   return session;

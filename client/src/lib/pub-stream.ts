@@ -128,9 +128,10 @@ export function openPubStream(options: PubStreamOptions): PubStream {
     // Closed, or already replaced by a newer connection.
     if (connection !== current) return;
     current.abort();
-    onDrop();
     retryTimer = setTimeout(connect, retryDelay());
     failures += 1;
+    // Last, so that closing the stream from here also cancels the retry.
+    onDrop();
   }
 
   function close(): void {
