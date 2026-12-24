@@ -67,10 +67,9 @@ vi.mock('wouter', () => ({
   ),
 }));
 
-vi.mock('@/lib/featureFlags', () => ({
-  MULTIPLAYER: true,
-  PIXEL_UI: false,
-}));
+const flags = vi.hoisted(() => ({ MULTIPLAYER: true, PIXEL_UI: false, PUB_MODE: true }));
+
+vi.mock('@/lib/featureFlags', () => flags);
 
 const auth = vi.hoisted(() => ({ isAuthenticated: false, isAdmin: false }));
 
@@ -120,6 +119,24 @@ function renderHome() {
       <Home />
     </GameProvider>
   );
+}
+
+// Answers each room address with its own response; `null` never answers.
+function createRoomsFetchMock(rooms: Record<string, Response | null>) {
+  return vi.fn((input: string | URL | Request, init?: RequestInit) => {
+    const response = rooms[String(input)];
+    if (response) return Promise.resolve(response);
+    if (response === null) {
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      });
+    }
+    return Promise.resolve(new Response(JSON.stringify({ questions: [], categories: [] })));
+  });
+}
+
+function pubSnapshot(step: string) {
+  return new Response(`event: snapshot\ndata: ${JSON.stringify({ mode: 'pub', step })}\n\n`);
 }
 
 describe('Home page with VITE_MULTIPLAYER enabled', () => {
@@ -264,6 +281,83 @@ describe('Home page with VITE_MULTIPLAYER enabled', () => {
 
       const chip = await screen.findByTestId('button-rejoin-room');
       expect(chip.closest('a')).toHaveAttribute('href', '/room/ABCDE');
+    });
+
+    describe('for pub rooms (STE-344)', () => {
+      const STREAM = '/api/rooms/PUBAA/pub/stream';
+      const refusal = (status: number) =>
+        new Response(JSON.stringify({ message: 'No' }), { status });
+
+      beforeEach(() => {
+        flags.PUB_MODE = true;
+        saveRoomSession({ code: 'PUBAA', playerId: 'player-1', token: 'token-1', mode: 'pub' });
+      });
+
+      it.each(['LOBBY', 'QUESTION', 'LEADERBOARD'])(
+        'offers a pub room in the %s step, then hangs up',
+        async (step) => {
+          const fetchMock = createRoomsFetchMock({ [STREAM]: pubSnapshot(step) });
+          vi.stubGlobal('fetch', fetchMock);
+          renderHome();
+
+          expect(await screen.findByTestId('button-rejoin-room')).toHaveTextContent('PUBAA');
+          const calls = fetchMock.mock.calls.filter(([url]) => String(url).includes('/api/rooms/'));
+          expect(calls).toHaveLength(1);
+          expect(calls[0][0]).toBe(STREAM);
+          expect(calls[0][1]?.headers).toMatchObject({ 'X-Player-Token': 'token-1' });
+          expect(calls[0][1]?.signal?.aborted).toBe(true);
+        }
+      );
+
+      it.each([
+        ['has finished', () => pubSnapshot('FINAL_RESULTS')],
+        ['no longer exists', () => refusal(404)],
+        ['removed this player', () => refusal(401)],
+      ])('forgets a pub room that %s', async (_case, respond) => {
+        vi.stubGlobal('fetch', createRoomsFetchMock({ [STREAM]: respond() }));
+        renderHome();
+
+        await waitFor(() => expect(getRoomSession('PUBAA')).toBeNull());
+        expect(screen.queryByTestId('button-rejoin-room')).toBeNull();
+      });
+
+      it('keeps the session but offers nothing when the server has a problem', async () => {
+        const fetchMock = createRoomsFetchMock({ [STREAM]: refusal(503) });
+        vi.stubGlobal('fetch', fetchMock);
+        renderHome();
+
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(STREAM, expect.anything()));
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(getRoomSession('PUBAA')).not.toBeNull();
+        expect(screen.queryByTestId('button-rejoin-room')).toBeNull();
+      });
+
+      it('offers another room when the first one gives no answer', async () => {
+        saveRoomSession({ code: 'ABCDE', playerId: 'player-2', token: 'token-2' });
+        vi.stubGlobal(
+          'fetch',
+          createRoomsFetchMock({
+            [STREAM]: null,
+            '/api/rooms/ABCDE': new Response(JSON.stringify({ status: 'active' })),
+          })
+        );
+        renderHome();
+
+        expect(await screen.findByTestId('button-rejoin-room')).toHaveTextContent('ABCDE');
+      });
+
+      it('does not check pub rooms with the switch off', async () => {
+        flags.PUB_MODE = false;
+        saveRoomSession({ code: 'ABCDE', playerId: 'player-2', token: 'token-2' });
+        const fetchMock = createRoomsFetchMock({
+          '/api/rooms/ABCDE': new Response(JSON.stringify({ status: 'active' })),
+        });
+        vi.stubGlobal('fetch', fetchMock);
+        renderHome();
+
+        expect(await screen.findByTestId('button-rejoin-room')).toHaveTextContent('ABCDE');
+        expect(fetchMock).not.toHaveBeenCalledWith(STREAM, expect.anything());
+      });
     });
   });
 });
