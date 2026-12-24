@@ -34,7 +34,12 @@ function stubLocalStorage() {
 const mockSetLocation = vi.hoisted(() => vi.fn());
 const route = vi.hoisted(() => ({ params: {} as { code?: string } }));
 
-vi.mock('@/lib/featureFlags', () => ({ MULTIPLAYER: true, THEME_ROUNDS: false, PIXEL_UI: true }));
+vi.mock('@/lib/featureFlags', () => ({
+  MULTIPLAYER: true,
+  PUB_MODE: false,
+  THEME_ROUNDS: false,
+  PIXEL_UI: true,
+}));
 
 vi.mock('wouter', () => ({
   useLocation: () => ['/', mockSetLocation],

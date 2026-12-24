@@ -29,7 +29,9 @@ import {
 // server-run clock. Pub rooms reuse `rooms` (code, status, version, categories,
 // question_ids, current_question_index) and `room_players`. For a pub room,
 // `pub_games.step` replaces `rooms.phase`, and `pub_games.question_count`
-// replaces `rooms.num_rounds`.
+// replaces `rooms.num_rounds`. `room_players.question_count` holds how many
+// questions had opened before the player joined, so late joiners start with the
+// next one.
 
 export const PUB_STEPS = [
   'LOBBY',

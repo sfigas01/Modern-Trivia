@@ -144,26 +144,28 @@ export function PixelCategoryGrid({
   );
 }
 
-export function PixelRoundPicker({
+export function PixelRoundPicker<T extends number>({
   options,
   value,
   onChange,
   disabled,
+  unit = 'rounds',
 }: {
-  options: readonly number[];
+  options: readonly T[];
   value: number;
-  onChange: (rounds: number) => void;
+  onChange: (rounds: T) => void;
   disabled?: boolean;
+  unit?: 'rounds' | 'questions';
 }) {
   return (
-    <div className="tc-grid-4">
+    <div className={options.length === 3 ? 'tc-grid-3' : 'tc-grid-4'}>
       {options.map((rounds) => (
         <button
           key={rounds}
           type="button"
           className="tc-slot"
           aria-pressed={value === rounds}
-          aria-label={`${rounds} rounds`}
+          aria-label={`${rounds} ${unit}`}
           onClick={() => onChange(rounds)}
           disabled={disabled}
         >
