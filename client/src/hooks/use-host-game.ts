@@ -7,14 +7,34 @@ import {
   roomRoundsSchema,
   type CreateRoomRequest,
   type CreateRoomResponse,
+  type RoomMode,
   type ThemeSuggestResponse,
 } from '@shared/models/rooms';
+import {
+  DEFAULT_PUB_QUESTION_COUNT,
+  type CreatePubRoomRequest,
+  type CreatePubRoomResponse,
+  type PubQuestionCount,
+} from '@shared/models/pub';
 
 import { useGame } from '@/lib/store';
 import { useCategoryCounts } from '@/hooks/use-category-counts';
 import { saveRoomSession } from '@/lib/room-session';
 import { getStableGuestSubjectId } from '@/lib/guest-subject';
-import { THEME_ROUNDS } from '@/lib/featureFlags';
+import { PUB_MODE, THEME_ROUNDS } from '@/lib/featureFlags';
+
+// Choices shown only with VITE_PUB_MODE on, shared by both layouts.
+export const GAME_TYPES: { mode: RoomMode; label: string; hint: string }[] = [
+  { mode: 'turns', label: 'Take turns', hint: 'Up to 4 players, one at a time' },
+  { mode: 'pub', label: 'Pub mode', hint: 'Up to 20 players, all at once' },
+];
+export const HOST_ROLES: { plays: boolean; label: string; hint: string }[] = [
+  { plays: true, label: 'Play too', hint: 'Answer along with everyone' },
+  { plays: false, label: 'Just run it', hint: 'Only control the game' },
+];
+
+type CreateRoomInput =
+  { mode: 'turns'; body: CreateRoomRequest } | { mode: 'pub'; body: CreatePubRoomRequest };
 
 async function suggestThemeCategories(theme: string): Promise<ThemeSuggestResponse> {
   const res = await fetch('/api/theme/suggest', {
@@ -36,8 +56,11 @@ async function suggestThemeCategories(theme: string): Promise<ThemeSuggestRespon
   return res.json() as Promise<ThemeSuggestResponse>;
 }
 
-async function createRoom(body: CreateRoomRequest): Promise<CreateRoomResponse> {
-  const res = await fetch('/api/rooms', {
+async function createRoom({
+  mode,
+  body,
+}: CreateRoomInput): Promise<CreateRoomResponse | CreatePubRoomResponse> {
+  const res = await fetch(mode === 'pub' ? '/api/rooms/pub' : '/api/rooms', {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -55,7 +78,7 @@ async function createRoom(body: CreateRoomRequest): Promise<CreateRoomResponse> 
     throw new Error(message);
   }
 
-  return res.json() as Promise<CreateRoomResponse>;
+  return res.json();
 }
 
 // State and handlers for the Host a Game screen, shared by the classic and
@@ -66,6 +89,10 @@ export function useHostGame() {
   const [nickname, setNickname] = useState('');
   const [opponentDisputeVotingEnabled, setOpponentDisputeVotingEnabled] = useState(false);
   const [theme, setTheme] = useState('');
+  const [mode, setMode] = useState<RoomMode>('turns');
+  const [questionCount, setQuestionCount] = useState<PubQuestionCount>(DEFAULT_PUB_QUESTION_COUNT);
+  const [hostPlays, setHostPlays] = useState(true);
+  const isPub = PUB_MODE && mode === 'pub';
 
   const categoryCounts = useCategoryCounts(state.questions);
 
@@ -102,8 +129,13 @@ export function useHostGame() {
 
   const createRoomMutation = useMutation({
     mutationFn: createRoom,
-    onSuccess: (response) => {
-      saveRoomSession({ code: response.code, playerId: response.playerId, token: response.token });
+    onSuccess: (response, { mode: createdMode }) => {
+      saveRoomSession({
+        code: response.code,
+        playerId: response.playerId,
+        token: response.token,
+        ...(createdMode === 'pub' ? { mode: createdMode } : {}),
+      });
       setLocation(`/room/${response.code}`);
     },
     onError: (error: Error) => {
@@ -121,6 +153,19 @@ export function useHostGame() {
     const categoriesValue =
       state.selectedCategories.length === 0 ? ['All'] : state.selectedCategories;
     const categories = roomCategoriesSchema.safeParse(categoriesValue);
+
+    if (isPub) {
+      if (!categories.success) {
+        toast.error('Invalid category selection. Please try again.');
+        return;
+      }
+      createRoomMutation.mutate({
+        mode: 'pub',
+        body: { nickname: trimmedNickname, categories: categories.data, questionCount, hostPlays },
+      });
+      return;
+    }
+
     const numRounds = roomRoundsSchema.safeParse(isThemed ? 5 : state.numRounds);
     if (!categories.success || !numRounds.success) {
       toast.error('Invalid category or rounds selection. Please try again.');
@@ -128,14 +173,17 @@ export function useHostGame() {
     }
 
     createRoomMutation.mutate({
-      nickname: trimmedNickname,
-      categories: categories.data,
-      numRounds: numRounds.data,
-      opponentDisputeVotingEnabled,
-      stableGuestSubjectId: getStableGuestSubjectId(),
-      // Only sent when the feature is on and the host entered a theme; the
-      // server ignores it when the flag is off.
-      ...(isThemed ? { theme: trimmedTheme } : {}),
+      mode: 'turns',
+      body: {
+        nickname: trimmedNickname,
+        categories: categories.data,
+        numRounds: numRounds.data,
+        opponentDisputeVotingEnabled,
+        stableGuestSubjectId: getStableGuestSubjectId(),
+        // Only sent when the feature is on and the host entered a theme; the
+        // server ignores it when the flag is off.
+        ...(isThemed ? { theme: trimmedTheme } : {}),
+      },
     });
   };
 
@@ -155,6 +203,12 @@ export function useHostGame() {
     isSuggesting: suggestMutation.isPending,
     opponentDisputeVotingEnabled,
     setOpponentDisputeVotingEnabled,
+    isPub,
+    setMode,
+    questionCount,
+    setQuestionCount,
+    hostPlays,
+    setHostPlays,
     handleSubmit,
     isCreating: createRoomMutation.isPending,
     goHome: () => setLocation('/'),

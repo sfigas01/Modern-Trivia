@@ -1,10 +1,11 @@
 import { lazy, Suspense } from 'react';
 import { motion } from 'framer-motion';
-import { Sparkles, UserPlus, Zap } from 'lucide-react';
+import { Mic, Sparkles, UserPlus, Users, Zap } from 'lucide-react';
+import { PUB_QUESTION_COUNT_OPTIONS } from '@shared/models/pub';
 import { ROOM_ROUND_OPTIONS } from '@shared/models/rooms';
 
-import { useHostGame } from '@/hooks/use-host-game';
-import { PIXEL_UI, THEME_ROUNDS } from '@/lib/featureFlags';
+import { GAME_TYPES, HOST_ROLES, useHostGame } from '@/hooks/use-host-game';
+import { PIXEL_UI, PUB_MODE, THEME_ROUNDS } from '@/lib/featureFlags';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -21,6 +22,36 @@ export default function HostGame() {
     </Suspense>
   ) : (
     <ClassicHostGame />
+  );
+}
+
+function ChoiceButton({
+  label,
+  hint,
+  selected,
+  onSelect,
+  disabled,
+}: {
+  label: string;
+  hint: string;
+  selected: boolean;
+  onSelect: () => void;
+  disabled: boolean;
+}) {
+  return (
+    <Button
+      type="button"
+      variant={selected ? 'default' : 'outline'}
+      aria-pressed={selected}
+      onClick={onSelect}
+      disabled={disabled}
+      className={`h-auto flex-col gap-1 whitespace-normal py-3 border-white/10 hover:bg-white/10 ${
+        selected ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''
+      }`}
+    >
+      <span className="font-semibold">{label}</span>{' '}
+      <span className="text-xs font-normal opacity-80">{hint}</span>
+    </Button>
   );
 }
 
@@ -41,6 +72,12 @@ function ClassicHostGame() {
     isSuggesting,
     opponentDisputeVotingEnabled,
     setOpponentDisputeVotingEnabled,
+    isPub,
+    setMode,
+    questionCount,
+    setQuestionCount,
+    hostPlays,
+    setHostPlays,
     handleSubmit,
     isCreating,
   } = useHostGame();
@@ -67,6 +104,31 @@ function ClassicHostGame() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-8">
+          {PUB_MODE && (
+            <Card className="border-white/10 bg-white/5 backdrop-blur-md">
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <Users className="w-4 h-4 text-primary" />
+                  Game Type
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 gap-3">
+                  {GAME_TYPES.map(({ mode, label, hint }) => (
+                    <ChoiceButton
+                      key={mode}
+                      label={label}
+                      hint={hint}
+                      selected={isPub === (mode === 'pub')}
+                      onSelect={() => setMode(mode)}
+                      disabled={isCreating}
+                    />
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           <Card className="border-white/10 bg-white/5 backdrop-blur-md shadow-2xl">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-xl">
@@ -89,7 +151,7 @@ function ClassicHostGame() {
             </CardContent>
           </Card>
 
-          {THEME_ROUNDS && (
+          {THEME_ROUNDS && !isPub && (
             <Card className="border-white/10 bg-white/5 backdrop-blur-md">
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-lg">
@@ -174,55 +236,114 @@ function ClassicHostGame() {
             </CardContent>
           </Card>
 
-          <Card className="border-white/10 bg-white/5 backdrop-blur-md">
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-lg">
-                <Zap className="w-4 h-4 text-primary" />
-                Number of Rounds
-              </CardTitle>
-              <CardDescription>
-                {isThemed ? 'Themed games use five rounds.' : 'How many questions to play.'}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-4 gap-2">
-                {(isThemed ? [5] : ROOM_ROUND_OPTIONS).map((rounds) => (
-                  <Button
-                    key={rounds}
-                    type="button"
-                    variant={(isThemed ? 5 : state.numRounds) === rounds ? 'default' : 'outline'}
-                    onClick={() => setNumRounds(rounds)}
-                    disabled={isCreating || isThemed}
-                    className={`border-white/10 hover:bg-white/10 ${(isThemed ? 5 : state.numRounds) === rounds ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''}`}
-                  >
-                    {rounds}
-                  </Button>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+          {isPub ? (
+            <>
+              <Card className="border-white/10 bg-white/5 backdrop-blur-md">
+                <CardHeader className="pb-3">
+                  <CardTitle className="flex items-center gap-2 text-lg">
+                    <Zap className="w-4 h-4 text-primary" />
+                    Number of Questions
+                  </CardTitle>
+                  <CardDescription>Everyone answers the same questions.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-3 gap-2">
+                    {PUB_QUESTION_COUNT_OPTIONS.map((count) => (
+                      <Button
+                        key={count}
+                        type="button"
+                        variant={questionCount === count ? 'default' : 'outline'}
+                        aria-pressed={questionCount === count}
+                        aria-label={`${count} questions`}
+                        onClick={() => setQuestionCount(count)}
+                        disabled={isCreating}
+                        className={`border-white/10 hover:bg-white/10 ${questionCount === count ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''}`}
+                      >
+                        {count}
+                      </Button>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
 
-          <Card className="border-white/10 bg-white/5 backdrop-blur-md">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <CardTitle className="text-lg">Opponent dispute voting</CardTitle>
-                  <CardDescription id="opponent-dispute-voting-description">
-                    Opposing players vote on disputed incorrect answers; majority approval awards
-                    normal points.
+              <Card className="border-white/10 bg-white/5 backdrop-blur-md">
+                <CardHeader className="pb-3">
+                  <CardTitle className="flex items-center gap-2 text-lg">
+                    <Mic className="w-4 h-4 text-primary" />
+                    Your Role
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-2 gap-3">
+                    {HOST_ROLES.map(({ plays, label, hint }) => (
+                      <ChoiceButton
+                        key={label}
+                        label={label}
+                        hint={hint}
+                        selected={hostPlays === plays}
+                        onSelect={() => setHostPlays(plays)}
+                        disabled={isCreating}
+                      />
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            </>
+          ) : (
+            <>
+              <Card className="border-white/10 bg-white/5 backdrop-blur-md">
+                <CardHeader className="pb-3">
+                  <CardTitle className="flex items-center gap-2 text-lg">
+                    <Zap className="w-4 h-4 text-primary" />
+                    Number of Rounds
+                  </CardTitle>
+                  <CardDescription>
+                    {isThemed ? 'Themed games use five rounds.' : 'How many questions to play.'}
                   </CardDescription>
-                </div>
-                <Switch
-                  checked={opponentDisputeVotingEnabled}
-                  onCheckedChange={setOpponentDisputeVotingEnabled}
-                  disabled={isCreating}
-                  aria-label="Opponent dispute voting"
-                  aria-describedby="opponent-dispute-voting-description"
-                  data-testid="switch-opponent-dispute-voting"
-                />
-              </div>
-            </CardHeader>
-          </Card>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-4 gap-2">
+                    {(isThemed ? [5] : ROOM_ROUND_OPTIONS).map((rounds) => (
+                      <Button
+                        key={rounds}
+                        type="button"
+                        variant={
+                          (isThemed ? 5 : state.numRounds) === rounds ? 'default' : 'outline'
+                        }
+                        onClick={() => setNumRounds(rounds)}
+                        disabled={isCreating || isThemed}
+                        className={`border-white/10 hover:bg-white/10 ${(isThemed ? 5 : state.numRounds) === rounds ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''}`}
+                      >
+                        {rounds}
+                      </Button>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="border-white/10 bg-white/5 backdrop-blur-md">
+                <CardHeader className="pb-3">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <CardTitle className="text-lg">Opponent dispute voting</CardTitle>
+                      <CardDescription id="opponent-dispute-voting-description">
+                        Opposing players vote on disputed incorrect answers; majority approval
+                        awards normal points.
+                      </CardDescription>
+                    </div>
+                    <Switch
+                      checked={opponentDisputeVotingEnabled}
+                      onCheckedChange={setOpponentDisputeVotingEnabled}
+                      disabled={isCreating}
+                      aria-label="Opponent dispute voting"
+                      aria-describedby="opponent-dispute-voting-description"
+                      data-testid="switch-opponent-dispute-voting"
+                    />
+                  </div>
+                </CardHeader>
+              </Card>
+            </>
+          )}
 
           <Button
             type="submit"

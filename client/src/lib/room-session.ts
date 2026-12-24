@@ -1,7 +1,10 @@
+import type { RoomMode } from '@shared/models/rooms';
+
 export interface RoomSession {
   code: string;
   playerId: string;
   token: string;
+  mode?: RoomMode;
 }
 
 const STORAGE_PREFIX = 'trivia:room-session:';

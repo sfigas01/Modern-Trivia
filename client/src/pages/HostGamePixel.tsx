@@ -1,7 +1,8 @@
+import { PUB_QUESTION_COUNT_OPTIONS } from '@shared/models/pub';
 import { ROOM_ROUND_OPTIONS } from '@shared/models/rooms';
 
-import { useHostGame } from '@/hooks/use-host-game';
-import { THEME_ROUNDS } from '@/lib/featureFlags';
+import { GAME_TYPES, HOST_ROLES, useHostGame } from '@/hooks/use-host-game';
+import { PUB_MODE, THEME_ROUNDS } from '@/lib/featureFlags';
 import {
   PixelBusy,
   PixelButton,
@@ -12,6 +13,32 @@ import {
   PixelScreen,
   PixelSwitch,
 } from '@/components/pixel/Pixel';
+
+function PixelChoice({
+  label,
+  hint,
+  selected,
+  onSelect,
+  disabled,
+}: {
+  label: string;
+  hint: string;
+  selected: boolean;
+  onSelect: () => void;
+  disabled: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className="tc-slot"
+      aria-pressed={selected}
+      onClick={onSelect}
+      disabled={disabled}
+    >
+      <span>{label}</span> <span className="tc-slot__count">{hint}</span>
+    </button>
+  );
+}
 
 // Pixel-art Host a Game (STE-231), rendered by HostGame.tsx when VITE_PIXEL_UI
 // is on. Behavior, copy and test ids match the classic page.
@@ -32,6 +59,12 @@ export default function HostGamePixel() {
     isSuggesting,
     opponentDisputeVotingEnabled,
     setOpponentDisputeVotingEnabled,
+    isPub,
+    setMode,
+    questionCount,
+    setQuestionCount,
+    hostPlays,
+    setHostPlays,
     handleSubmit,
     isCreating,
     goHome,
@@ -42,6 +75,23 @@ export default function HostGamePixel() {
       <PixelPageHeader title="Host a Game" />
 
       <form onSubmit={handleSubmit} className="tc-stack" style={{ gap: 24 }}>
+        {PUB_MODE && (
+          <PixelFrame title="Game Type">
+            <div className="tc-grid-2">
+              {GAME_TYPES.map(({ mode, label, hint }) => (
+                <PixelChoice
+                  key={mode}
+                  label={label}
+                  hint={hint}
+                  selected={isPub === (mode === 'pub')}
+                  onSelect={() => setMode(mode)}
+                  disabled={isCreating}
+                />
+              ))}
+            </div>
+          </PixelFrame>
+        )}
+
         <PixelFrame title="Your Nickname">
           <label htmlFor="host-nickname" className="tc-hint">
             Shown to players who join your room.
@@ -59,7 +109,7 @@ export default function HostGamePixel() {
           />
         </PixelFrame>
 
-        {THEME_ROUNDS && (
+        {THEME_ROUNDS && !isPub && (
           <PixelFrame title="Theme (optional)">
             <label htmlFor="host-theme" className="tc-hint">
               Enter a theme (e.g. &ldquo;baseball&rdquo;) to play a themed game. We&rsquo;ll suggest
@@ -102,34 +152,69 @@ export default function HostGamePixel() {
           />
         </PixelFrame>
 
-        <PixelFrame title="Number of Rounds">
-          <p className="tc-hint">
-            {isThemed ? 'Themed games use five rounds.' : 'How many questions to play.'}
-          </p>
-          <PixelRoundPicker
-            options={isThemed ? [5] : ROOM_ROUND_OPTIONS}
-            value={isThemed ? 5 : state.numRounds}
-            onChange={setNumRounds}
-            disabled={isCreating || isThemed}
-          />
-        </PixelFrame>
+        {isPub ? (
+          <>
+            <PixelFrame title="Number of Questions">
+              <p className="tc-hint">Everyone answers the same questions.</p>
+              <PixelRoundPicker
+                options={PUB_QUESTION_COUNT_OPTIONS}
+                value={questionCount}
+                onChange={setQuestionCount}
+                disabled={isCreating}
+                unit="questions"
+              />
+            </PixelFrame>
 
-        <PixelFrame title="Dispute Voting">
-          <div className="tc-row" style={{ flexWrap: 'nowrap', justifyContent: 'space-between' }}>
-            <p className="tc-hint" id="opponent-dispute-voting-description">
-              Opposing players vote on disputed incorrect answers; majority approval awards normal
-              points.
-            </p>
-            <PixelSwitch
-              checked={opponentDisputeVotingEnabled}
-              onChange={setOpponentDisputeVotingEnabled}
-              label="Opponent dispute voting"
-              describedBy="opponent-dispute-voting-description"
-              disabled={isCreating}
-              testId="switch-opponent-dispute-voting"
-            />
-          </div>
-        </PixelFrame>
+            <PixelFrame title="Your Role">
+              <div className="tc-grid-2">
+                {HOST_ROLES.map(({ plays, label, hint }) => (
+                  <PixelChoice
+                    key={label}
+                    label={label}
+                    hint={hint}
+                    selected={hostPlays === plays}
+                    onSelect={() => setHostPlays(plays)}
+                    disabled={isCreating}
+                  />
+                ))}
+              </div>
+            </PixelFrame>
+          </>
+        ) : (
+          <>
+            <PixelFrame title="Number of Rounds">
+              <p className="tc-hint">
+                {isThemed ? 'Themed games use five rounds.' : 'How many questions to play.'}
+              </p>
+              <PixelRoundPicker
+                options={isThemed ? [5] : ROOM_ROUND_OPTIONS}
+                value={isThemed ? 5 : state.numRounds}
+                onChange={setNumRounds}
+                disabled={isCreating || isThemed}
+              />
+            </PixelFrame>
+
+            <PixelFrame title="Dispute Voting">
+              <div
+                className="tc-row"
+                style={{ flexWrap: 'nowrap', justifyContent: 'space-between' }}
+              >
+                <p className="tc-hint" id="opponent-dispute-voting-description">
+                  Opposing players vote on disputed incorrect answers; majority approval awards
+                  normal points.
+                </p>
+                <PixelSwitch
+                  checked={opponentDisputeVotingEnabled}
+                  onChange={setOpponentDisputeVotingEnabled}
+                  label="Opponent dispute voting"
+                  describedBy="opponent-dispute-voting-description"
+                  disabled={isCreating}
+                  testId="switch-opponent-dispute-voting"
+                />
+              </div>
+            </PixelFrame>
+          </>
+        )}
 
         <PixelButton
           type="submit"
