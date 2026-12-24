@@ -96,6 +96,10 @@ vi.mock('@/components/room/RoomAbandoned', () => ({
   ),
 }));
 
+vi.mock('@/components/pub/PubRoom', () => ({
+  default: ({ code }: { code: string }) => <div data-testid="pub-room-mock">Pub {code}</div>,
+}));
+
 const SESSION = { code: 'ABCDE', playerId: 'host-1', token: 'test-token' };
 
 function makeSnapshot(overrides: Partial<RoomSnapshot> = {}): RoomSnapshot {
@@ -173,6 +177,15 @@ describe('Room', () => {
     render(<Room />);
 
     expect(mockSetLocation).toHaveBeenCalledWith('/');
+  });
+
+  it('shows the pub screens for a pub session, without polling the room', async () => {
+    mockGetRoomSession.mockReturnValue({ ...SESSION, mode: 'pub' });
+
+    render(<Room />);
+
+    expect(await screen.findByTestId('pub-room-mock')).toHaveTextContent('Pub ABCDE');
+    expect(mockUseRoom).not.toHaveBeenCalled();
   });
 
   it('shows a loading state while useRoom is loading', () => {

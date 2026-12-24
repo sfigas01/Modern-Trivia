@@ -1,0 +1,189 @@
+/* Pub mode phone screens (STE-339). Builds on the pixel design system: tokens and
+   the rest of the `tc-` classes come from components/pixel/pixel.css. */
+
+.tc-pub-center {
+  text-align: center;
+}
+
+/* ---------- Time left ---------- */
+.tc-pub-time {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 8px 10px 10px;
+  background: var(--tc-panel-400);
+  border: 3px solid var(--tc-ink);
+  box-shadow: 3px 3px 0 var(--tc-ink);
+}
+.tc-pub-time__label {
+  margin: 0 0 8px;
+  text-align: center;
+  font-family: var(--tc-font-pixel);
+  font-size: 10px;
+  line-height: 1.4;
+  text-transform: uppercase;
+  text-shadow: 2px 2px 0 var(--tc-ink);
+}
+.tc-pub-time__track {
+  height: 8px;
+  background: var(--tc-panel-600);
+}
+.tc-pub-time__fill {
+  height: 100%;
+  background: var(--tc-coin-300);
+}
+
+/* ---------- Get ready, and the final results title ---------- */
+.tc-pub-ready {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+}
+.tc-pub-ready .tc-pub-time {
+  align-self: stretch;
+}
+
+/* ---------- Question ----------
+   Fixed to the part of the screen the keyboard leaves visible (top and height are
+   set in PubQuestion.tsx). The question scrolls if space is short; the time left
+   and the answer box never do. */
+.tc-pub-play {
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  box-sizing: border-box;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 12px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  container: pub-play / size;
+}
+.tc-pub-play__top {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+}
+.tc-pub-play__question {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* Room for the card's shadow inside the scrolling area. */
+  padding: 0 6px 6px 0;
+}
+.tc-pub-answer {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tc-pub-answer .tc-field {
+  flex: none;
+  width: 100%;
+}
+/* On a chip, because plain text on the clouds can't be read. */
+.tc-pub-answer__note {
+  align-self: center;
+  padding: 6px 10px;
+  background: var(--tc-panel-400);
+  border: 3px solid var(--tc-ink);
+  text-align: center;
+}
+.tc-pub-locked {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 16px;
+  text-align: center;
+}
+.tc-pub-locked__title {
+  margin: 0;
+  font-family: var(--tc-font-pixel);
+  font-size: 18px;
+  line-height: 1.4;
+  text-transform: uppercase;
+  text-shadow: 2px 2px 0 var(--tc-ink);
+}
+.tc-pub-locked__answer {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+/* Keyboard open: put the button beside the box, and leave the room to the question.
+   The get-ready screen has already shown the category and difficulty. */
+@container pub-play (max-height: 480px) {
+  .tc-pub-answer {
+    flex-direction: row;
+  }
+  .tc-pub-answer .tc-field {
+    flex: 1 1 0;
+    width: auto;
+    min-height: 56px;
+    font-size: 24px;
+  }
+  .tc-pub-answer__note {
+    display: none;
+  }
+  .tc-pub-play__question .tc-chips {
+    display: none;
+  }
+  .tc-pub-play__question .tc-question {
+    padding: 12px;
+  }
+  .tc-pub-play__question .tc-question__text {
+    font-size: 24px;
+  }
+}
+
+/* ---------- Reveal and rank ---------- */
+.tc-pub-result {
+  margin: 0;
+  font-family: var(--tc-font-pixel);
+  font-size: 18px;
+  line-height: 1.4;
+  text-transform: uppercase;
+  text-shadow: 2px 2px 0 var(--tc-ink);
+}
+.tc-pub-rank {
+  padding: 20px 16px;
+  text-align: center;
+}
+.tc-pub-rank__place {
+  margin: 0 0 10px;
+  font-family: var(--tc-font-pixel);
+  font-size: 32px;
+  line-height: 1.2;
+  color: var(--tc-coin-300);
+  text-shadow: 3px 3px 0 var(--tc-ink);
+}
+
+/* ---------- Host controls ---------- */
+.tc-pub-host {
+  display: flex;
+  gap: 8px;
+}
+.tc-pub-host > .tc-btn {
+  flex: 1 1 0;
+}
+/* On scrolling screens, keep them in reach at the bottom. */
+.tc-column > .tc-pub-host {
+  position: sticky;
+  bottom: 12px;
+  z-index: 25;
+  margin-top: auto;
+}
+.tc-pub-wrong {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  font-size: 24px;
+  line-height: 1;
+}
