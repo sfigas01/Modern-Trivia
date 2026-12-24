@@ -19,18 +19,46 @@ import { Spinner } from '@/components/ui/spinner';
 import { useRoom } from '@/hooks/use-room';
 import { useAuth } from '@/hooks/use-auth';
 import { useRecordRoomQuestion } from '@/hooks/use-record-room-question';
-import { clearRoomSession, getRoomSession } from '@/lib/room-session';
+import { lazyPage } from '@/lib/lazy-page';
+import { clearRoomSession, getRoomSession, type RoomSession } from '@/lib/room-session';
 import { PIXEL_UI } from '@/lib/featureFlags';
 import type { RoomPlayerSnapshot } from '@shared/models/rooms';
 
 // The pixel room (STE-128) loads as its own chunk, only with VITE_PIXEL_UI on.
 const PixelRoom = lazy(() => import('@/components/room/PixelRoom'));
 
+// Pub mode (STE-339) has its own screens and live stream, whichever UI is on.
+const PubRoom = lazyPage(() => import('@/components/pub/PubRoom'));
+
 export default function Room() {
   const { code } = useParams<{ code: string }>();
   const [, setLocation] = useLocation();
   const session = useMemo(() => getRoomSession(code), [code]);
-  const room = useRoom(code, { enabled: !!session });
+
+  useEffect(() => {
+    if (!session) {
+      setLocation('/');
+    }
+  }, [session, setLocation]);
+
+  if (!session) {
+    return null;
+  }
+
+  if (session.mode === 'pub') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#4aa3f7]" />}>
+        <PubRoom key={code} code={code} session={session} />
+      </Suspense>
+    );
+  }
+
+  return <TurnsRoom code={code} session={session} />;
+}
+
+function TurnsRoom({ code, session }: { code: string; session: RoomSession }) {
+  const [, setLocation] = useLocation();
+  const room = useRoom(code);
   const {
     snapshot,
     isLoading,
@@ -56,12 +84,6 @@ export default function Room() {
   const prevActivePlayerRef = useRef<string | null>(null);
 
   useRecordRoomQuestion(snapshot?.currentQuestion?.id, isAuthenticated, authLoading);
-
-  useEffect(() => {
-    if (!session) {
-      setLocation('/');
-    }
-  }, [session, setLocation]);
 
   // Only surface the interstitial for a genuine handoff (an active-player
   // change while already mid-game) — skip the very first turn assignment.
@@ -90,10 +112,6 @@ export default function Room() {
       },
     });
   }, [leave, code, setLocation]);
-
-  if (!session) {
-    return null;
-  }
 
   if (PIXEL_UI) {
     return (

@@ -67,7 +67,7 @@ export function isRoomConflict(error: unknown): boolean {
   return typeof error === 'object' && error !== null && (error as RoomActionError).status === 409;
 }
 
-async function parseResponse<T>(res: Response): Promise<T> {
+export async function parseResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let message = res.statusText;
     try {

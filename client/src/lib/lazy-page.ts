@@ -1,6 +1,6 @@
 import { lazy, type ComponentType } from 'react';
 
-type PageModule = { default: ComponentType };
+type PageModule<P> = { default: ComponentType<P> };
 
 const RELOAD_KEY = 'lazy-page-reloaded-at';
 const RELOAD_COOLDOWN_MS = 10_000;
@@ -20,18 +20,18 @@ function reloadOnce(): boolean {
   return true;
 }
 
-export async function loadPage(load: () => Promise<PageModule>): Promise<PageModule> {
+export async function loadPage<P>(load: () => Promise<PageModule<P>>): Promise<PageModule<P>> {
   try {
     return await load();
   } catch (error) {
     // Stay on the loading screen while the browser reloads.
-    if (reloadOnce()) return new Promise<PageModule>(() => undefined);
+    if (reloadOnce()) return new Promise<PageModule<P>>(() => undefined);
     throw error;
   }
 }
 
 /** A page that downloads when first shown, or earlier through `preload()`. */
-export function lazyPage(load: () => Promise<PageModule>) {
+export function lazyPage<P = object>(load: () => Promise<PageModule<P>>) {
   return Object.assign(
     lazy(() => loadPage(load)),
     {
