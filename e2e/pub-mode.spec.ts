@@ -1,10 +1,16 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
+import { Pool } from 'pg';
 
 import { PUB_MAX_PLAYERS, PUB_QUESTION_COUNT_OPTIONS } from '../shared/models/pub';
 
-// Whole pub games, played in browsers against the real server (STE-342). They need
-// no database access, so they also run against the preview site:
-// see docs/guides/e2e_testing.md.
+// Whole pub games, played in browsers against the real server (STE-342).
+//
+// Test reports record what was typed and what was on the page, and the owner is a
+// player, so games here use made-up questions. Against the preview site, which has
+// no database access, they use its real questions: see docs/guides/e2e_testing.md
+// for how to keep those answers out of sight.
+const IS_DEPLOYED_SITE = !!process.env.PLAYWRIGHT_BASE_URL;
+if (IS_DEPLOYED_SITE) test.use({ trace: 'off' });
 
 const QUESTION_COUNT = PUB_QUESTION_COUNT_OPTIONS[0];
 const WRONG_ANSWER = 'Xyzzy plugh';
@@ -20,6 +26,34 @@ interface Result {
   points: number;
   seconds: number | null;
 }
+
+const CODE_WORDS = 'Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett'.split(' ');
+const MADE_UP_QUESTIONS = CODE_WORDS.map((word, i) => ({
+  id: `ste342-pub-${i + 1}`,
+  question: `Made-up question ${i + 1}: what is the code word?`,
+  answer: word,
+  difficulty: Object.keys(MAX_POINTS)[i % 3],
+}));
+
+let database: Pool | undefined;
+
+test.beforeAll(async () => {
+  if (IS_DEPLOYED_SITE) return;
+  database = new Pool({ connectionString: process.env.DATABASE_URL });
+  for (const { id, question, answer, difficulty } of MADE_UP_QUESTIONS) {
+    // Rejected, so that no other game picks them.
+    await database.query(
+      `INSERT INTO questions (id, category, difficulty, question, answer, explanation, pillar, status)
+       VALUES ($1, 'Technology', $2, $3, $4, 'Made up for a test.', 'GlobalEh', 'rejected')
+       ON CONFLICT (id) DO NOTHING`,
+      [id, difficulty, question, answer]
+    );
+  }
+});
+
+test.afterAll(async () => {
+  await database?.end();
+});
 
 /** One game's browsers. They share one internet address, like phones on a pub's Wi-Fi. */
 class Pub {
@@ -54,10 +88,24 @@ class Pub {
     pub.watch(host);
     pub.watch(pub.screen);
 
-    const response = await context.request.get('/api/questions');
-    const { questions } = (await response.json()) as { questions: BankQuestion[] };
+    let questions: BankQuestion[] = MADE_UP_QUESTIONS;
+    if (IS_DEPLOYED_SITE) {
+      const response = await context.request.get('/api/questions');
+      ({ questions } = (await response.json()) as { questions: BankQuestion[] });
+    }
     for (const question of questions) pub.bank.set(question.question, question);
     return pub;
+  }
+
+  async start(): Promise<void> {
+    const started = this.host.waitForResponse((response) => response.url().endsWith('/pub/start'));
+    await this.host.getByTestId('button-pub-start').click();
+    expect((await started).status()).toBe(200);
+    // Swaps the questions during the 3 seconds before the first one is shown.
+    await database?.query('UPDATE rooms SET question_ids = $1::jsonb WHERE code = $2', [
+      JSON.stringify(MADE_UP_QUESTIONS.map(({ id }) => id)),
+      this.code,
+    ]);
   }
 
   async newPhone(): Promise<Page> {
@@ -202,7 +250,7 @@ test('a full game with a late joiner, a dropped phone and an accepted answer', a
     }
   }
 
-  await pub.host.getByTestId('button-pub-start').click();
+  await pub.start();
 
   await test.step('the host accepts a wrong answer', async () => {
     const { answer, difficulty } = await pub.question(1);
@@ -282,7 +330,7 @@ test('20 phones on one address play a whole game without a refused request', asy
   await expect(
     pub.screen.getByText(`Players (${PUB_MAX_PLAYERS}/${PUB_MAX_PLAYERS})`)
   ).toBeVisible();
-  await pub.host.getByTestId('button-pub-start').click();
+  await pub.start();
 
   const totals = new Map(names.map((name) => [name, 0]));
   const knowsIt = (player: number, number: number) => (player + number) % 4 !== 0;
