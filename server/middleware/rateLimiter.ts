@@ -41,7 +41,7 @@ const PLAYER_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const ROOM_PATH_PATTERN = /^\/rooms\/[^/]+(?:\/|$)/i;
 // Joining needs no token, so honoring one here would only let a made-up token
 // raise the limit on guessing room codes.
-const ROOM_JOIN_PATH_PATTERN = /^\/rooms\/[^/]+\/join\/?$/i;
+const ROOM_JOIN_PATH_PATTERN = /^\/rooms\/[^/]+(?:\/pub)?\/join\/?$/i;
 
 const roomPlayerLimiter = rateLimit({
   windowMs: 60 * 1000,

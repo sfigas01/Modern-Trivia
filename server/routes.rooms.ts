@@ -71,17 +71,18 @@ import {
   type Room,
   type RoomAttempt,
   type RoomCategories,
+  type RoomMode,
   type RoomPlayer,
   type RoomSnapshot,
 } from '@shared/schema';
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const MAX_ROOM_CODE_ATTEMPTS = 5;
+export const MAX_ROOM_CODE_ATTEMPTS = 5;
 const MAX_PLAYERS = 4;
-const LOBBY_TTL_MS = 2 * 60 * 60 * 1000;
-const ACTIVE_TTL_MS = 24 * 60 * 60 * 1000;
-const ROOM_CODE_CONSTRAINT = 'rooms_code_unique';
-const ROOM_NICKNAME_CONSTRAINT = 'uq_room_players_room_nickname_ci';
+export const LOBBY_TTL_MS = 2 * 60 * 60 * 1000;
+export const ACTIVE_TTL_MS = 24 * 60 * 60 * 1000;
+export const ROOM_CODE_CONSTRAINT = 'rooms_code_unique';
+export const ROOM_NICKNAME_CONSTRAINT = 'uq_room_players_room_nickname_ci';
 const ONLINE_THRESHOLD_MS = 10 * 1000;
 const STALE_THRESHOLD_MS = 30 * 1000;
 const SKIP_THRESHOLD_MS = 60 * 1000;
@@ -92,18 +93,34 @@ const DISPUTE_BALLOT_CONSTRAINT = 'uq_dispute_ballots_dispute_voter';
 
 type RoomReadDatabase = Pick<typeof db, 'select'>;
 
-class RoomRouteError extends Error {
+export class RoomRouteError extends Error {
   constructor(
     readonly status: number,
-    message: string
+    message: string,
+    // Extra fields for the response body.
+    readonly details: { mode?: RoomMode } = {}
   ) {
     super(message);
   }
 }
 
+/**
+ * Refuses a room that belongs to the other game. The response names the room's
+ * mode, so the join form can switch to the right route. Call it straight after
+ * the 404 checks and before everything else.
+ */
+export function requireRoomMode(room: Pick<Room, 'mode'>, mode: RoomMode): void {
+  if (room.mode === mode) return;
+  throw new RoomRouteError(
+    409,
+    room.mode === 'pub' ? 'This is a pub mode room' : 'This is not a pub mode room',
+    { mode: room.mode }
+  );
+}
+
 type PostgresError = Error & { code?: string; constraint?: string; cause?: unknown };
 
-function hasConstraint(error: unknown, constraint: string): boolean {
+export function hasConstraint(error: unknown, constraint: string): boolean {
   const seen = new Set<unknown>();
   let current = error;
 
@@ -135,20 +152,20 @@ function legacyThemeProgress(job: import('@shared/models/theme').PublicThemeJob)
   };
 }
 
-function generatePlayerToken(): string {
+export function generatePlayerToken(): string {
   return randomBytes(32).toString('base64url');
 }
 
-function parseRoomCode(rawCode: string | string[] | undefined): string {
+export function parseRoomCode(rawCode: string | string[] | undefined): string {
   if (typeof rawCode !== 'string') throw new RoomRouteError(400, 'Invalid room code');
   return roomCodeParamsSchema.parse({ code: rawCode.toUpperCase() }).code;
 }
 
-function isExpired(room: Room, now = new Date()): boolean {
+export function isExpired(room: Room, now = new Date()): boolean {
   return room.expiresAt.getTime() <= now.getTime();
 }
 
-function parseRoomCategories(categoryStr: string): RoomCategories {
+export function parseRoomCategories(categoryStr: string): RoomCategories {
   if (!categoryStr || categoryStr === 'All') return ['All'];
   return categoryStr
     .split(',')
@@ -156,22 +173,22 @@ function parseRoomCategories(categoryStr: string): RoomCategories {
     .filter(Boolean) as RoomCategories;
 }
 
-function serializeRoomCategories(categories: RoomCategories): string {
+export function serializeRoomCategories(categories: RoomCategories): string {
   if (categories.length === 1 && categories[0] === 'All') return 'All';
   return categories.filter((c) => c !== 'All').join(',');
 }
 
-function getUserId(req: Request): string | undefined {
+export function getUserId(req: Request): string | undefined {
   return (req as AuthenticatedRequest).user?.claims?.sub;
 }
 
-function requireHost(player: RoomPlayer, room: Room): void {
+export function requireHost(player: RoomPlayer, room: Room): void {
   if (!player.isHost || player.id !== room.hostPlayerId) {
     throw new RoomRouteError(403, 'Host token required');
   }
 }
 
-function toAnswerQuestion(question: Question): AnswerQuestion {
+export function toAnswerQuestion(question: Question): AnswerQuestion {
   return {
     id: question.id,
     category: question.category,
@@ -314,12 +331,16 @@ export async function authenticateRoomPlayer(
   return player;
 }
 
-function sendRoomError(res: Response, error: unknown, context: string) {
+export function sendRoomError(res: Response, error: unknown, context: string) {
   if (error instanceof z.ZodError) {
     return res.status(422).json({ message: 'Invalid room data', errors: error.issues });
   }
 
-  if (error instanceof RoomRouteError || error instanceof ThemeAdmissionError) {
+  if (error instanceof RoomRouteError) {
+    return res.status(error.status).json({ message: error.message, ...error.details });
+  }
+
+  if (error instanceof ThemeAdmissionError) {
     return res.status(error.status).json({ message: error.message });
   }
 
@@ -327,7 +348,7 @@ function sendRoomError(res: Response, error: unknown, context: string) {
   return res.status(500).json({ message: 'Internal server error' });
 }
 
-type RoomTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type RoomTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export function determineDisputeVoteOutcome(
   yesCount: number,
@@ -436,6 +457,110 @@ async function promoteHost(
     .where(and(eq(roomPlayers.id, newHost.id), eq(roomPlayers.roomId, roomId)));
 
   return newHost;
+}
+
+/**
+ * Picks a game's questions, preferring ones nobody in the room has seen. Throws
+ * 409 if there aren't enough approved questions.
+ */
+export async function selectRoomQuestionIds(
+  tx: RoomReadDatabase,
+  {
+    category,
+    players,
+    host,
+    hostExcludeQuestionIds,
+    count,
+  }: {
+    category: string;
+    players: RoomPlayer[];
+    host: RoomPlayer;
+    hostExcludeQuestionIds: string[];
+    count: number;
+  }
+): Promise<string[]> {
+  const questionConditions = [eq(questions.status, 'approved')];
+  const roomCategories = parseRoomCategories(category);
+  if (!roomCategories.includes('All')) {
+    if (roomCategories.length === 1) {
+      questionConditions.push(eq(questions.category, roomCategories[0]));
+    } else {
+      questionConditions.push(inArray(questions.category, roomCategories));
+    }
+  }
+
+  // Room-wide seen-question exclusion (STE-273): union every player's
+  // history, not just the host's. Signed-in players contribute their
+  // server-side seen_questions; guests contribute the locally-seen list
+  // captured at join (and, for a guest host, the fresh list on this
+  // start request). As with STE-138, nothing is hard-excluded -- history
+  // only reorders preference tiers, so a full game is always startable.
+  const roomUserIds = Array.from(
+    new Set(players.map((player) => player.userId).filter((id): id is string => !!id))
+  );
+
+  const guestSeenSet = new Set<string>();
+  for (const player of players) {
+    if (!player.userId && player.guestSeenIds) {
+      for (const id of player.guestSeenIds) guestSeenSet.add(id);
+    }
+  }
+  // The start payload's excludeQuestionIds is the host's own fresh list.
+  // Trust it only for a guest host, judged by the host's *persisted* room
+  // identity (host.userId) rather than the current HTTP session -- a host
+  // who signs in or out between creating the room and starting it must not
+  // flip how their list is treated. An authenticated host is always
+  // server-authoritative and their client-supplied list is ignored.
+  if (!host.userId) {
+    for (const id of hostExcludeQuestionIds) guestSeenSet.add(id);
+  }
+  let guestSeenUnion = Array.from(guestSeenSet);
+  if (guestSeenUnion.length > ROOM_GUEST_SEEN_CAP) {
+    console.warn(
+      `[question-pool] room start: guest exclusion union of ${guestSeenUnion.length} ` +
+        `exceeded cap ${ROOM_GUEST_SEEN_CAP}; truncating`
+    );
+    guestSeenUnion = guestSeenUnion.slice(0, ROOM_GUEST_SEEN_CAP);
+  }
+
+  const hasGuestSeen = guestSeenUnion.length > 0;
+  const guestSeenCondition = hasGuestSeen ? inArray(questions.id, guestSeenUnion) : undefined;
+  const roomTierExpr = roomQuestionTierExpr(guestSeenCondition);
+  const seenJoinCondition = and(
+    eq(questions.id, seenQuestions.questionId),
+    roomUserIds.length > 0 ? inArray(seenQuestions.userId, roomUserIds) : sql`false`
+  );
+
+  // Ordering: never-seen first (tier). Among reused questions, guest FIFO
+  // takes precedence -- oldest guest-seen first -- so a guest's newer
+  // question is never replayed before their older one, even when the newer
+  // one also carries a signed-in player's (non-null) cooldown expiry that
+  // would otherwise sort ahead of an older guest-only (NULL-expiry) one.
+  // Cooldown eligibility (soonest whole-room eligible) orders the rest,
+  // then random for variety.
+  const orderBy: SQL[] = [roomTierExpr];
+  if (hasGuestSeen) orderBy.push(roomGuestSeenOrdinalExpr(guestSeenUnion));
+  orderBy.push(roomEligibleAtExpr, sql`random()`);
+
+  const tiered = await tx
+    .select({ id: questions.id, tier: roomTierExpr })
+    .from(questions)
+    .leftJoin(seenQuestions, seenJoinCondition)
+    .where(and(...questionConditions))
+    .groupBy(questions.id)
+    .orderBy(...orderBy)
+    .limit(count);
+
+  logQuestionPoolBackfill(
+    'room start',
+    tiered.map((row) => row.tier)
+  );
+
+  if (tiered.length < count) {
+    throw new RoomRouteError(409, 'Not enough approved questions to start this game');
+  }
+
+  return tiered.map(({ id }) => id);
 }
 
 export interface ThemePreparationScheduler {
@@ -557,6 +682,7 @@ export function registerRoomRoutes(
           if (isExpired(room)) {
             throw new RoomRouteError(404, 'Room expired');
           }
+          requireRoomMode(room, 'turns');
           if (room.status !== 'lobby' || room.phase !== 'LOBBY') {
             throw new RoomRouteError(409, 'Game has already started');
           }
@@ -658,6 +784,7 @@ export function registerRoomRoutes(
         if (isExpired(room)) {
           throw new RoomRouteError(404, 'Room expired');
         }
+        requireRoomMode(room, 'turns');
         if (room.status !== 'lobby' || room.phase !== 'LOBBY') {
           throw new RoomRouteError(409, 'Game has already started');
         }
@@ -681,87 +808,13 @@ export function registerRoomRoutes(
         }
 
         const questionLimit = room.numRounds * players.length * QUESTIONS_PER_TEAM_ROTATION;
-        const questionConditions = [eq(questions.status, 'approved')];
-        const roomCategories = parseRoomCategories(room.category);
-        if (!roomCategories.includes('All')) {
-          if (roomCategories.length === 1) {
-            questionConditions.push(eq(questions.category, roomCategories[0]));
-          } else {
-            questionConditions.push(inArray(questions.category, roomCategories));
-          }
-        }
-
-        // Room-wide seen-question exclusion (STE-273): union every player's
-        // history, not just the host's. Signed-in players contribute their
-        // server-side seen_questions; guests contribute the locally-seen list
-        // captured at join (and, for a guest host, the fresh list on this
-        // start request). As with STE-138, nothing is hard-excluded -- history
-        // only reorders preference tiers, so a full game is always startable.
-        const roomUserIds = Array.from(
-          new Set(players.map((player) => player.userId).filter((id): id is string => !!id))
-        );
-
-        const guestSeenSet = new Set<string>();
-        for (const player of players) {
-          if (!player.userId && player.guestSeenIds) {
-            for (const id of player.guestSeenIds) guestSeenSet.add(id);
-          }
-        }
-        // The start payload's excludeQuestionIds is the host's own fresh list.
-        // Trust it only for a guest host, judged by the host's *persisted* room
-        // identity (actor.userId) rather than the current HTTP session -- a host
-        // who signs in or out between creating the room and starting it must not
-        // flip how their list is treated. An authenticated host is always
-        // server-authoritative and their client-supplied list is ignored.
-        if (!actor.userId) {
-          for (const id of excludeQuestionIds) guestSeenSet.add(id);
-        }
-        let guestSeenUnion = Array.from(guestSeenSet);
-        if (guestSeenUnion.length > ROOM_GUEST_SEEN_CAP) {
-          console.warn(
-            `[question-pool] room start: guest exclusion union of ${guestSeenUnion.length} ` +
-              `exceeded cap ${ROOM_GUEST_SEEN_CAP}; truncating`
-          );
-          guestSeenUnion = guestSeenUnion.slice(0, ROOM_GUEST_SEEN_CAP);
-        }
-
-        const hasGuestSeen = guestSeenUnion.length > 0;
-        const guestSeenCondition = hasGuestSeen ? inArray(questions.id, guestSeenUnion) : undefined;
-        const roomTierExpr = roomQuestionTierExpr(guestSeenCondition);
-        const seenJoinCondition = and(
-          eq(questions.id, seenQuestions.questionId),
-          roomUserIds.length > 0 ? inArray(seenQuestions.userId, roomUserIds) : sql`false`
-        );
-
-        // Ordering: never-seen first (tier). Among reused questions, guest FIFO
-        // takes precedence -- oldest guest-seen first -- so a guest's newer
-        // question is never replayed before their older one, even when the newer
-        // one also carries a signed-in player's (non-null) cooldown expiry that
-        // would otherwise sort ahead of an older guest-only (NULL-expiry) one.
-        // Cooldown eligibility (soonest whole-room eligible) orders the rest,
-        // then random for variety.
-        const orderBy: SQL[] = [roomTierExpr];
-        if (hasGuestSeen) orderBy.push(roomGuestSeenOrdinalExpr(guestSeenUnion));
-        orderBy.push(roomEligibleAtExpr, sql`random()`);
-
-        const tiered = await tx
-          .select({ id: questions.id, tier: roomTierExpr })
-          .from(questions)
-          .leftJoin(seenQuestions, seenJoinCondition)
-          .where(and(...questionConditions))
-          .groupBy(questions.id)
-          .orderBy(...orderBy)
-          .limit(questionLimit);
-
-        logQuestionPoolBackfill(
-          'room start',
-          tiered.map((row) => row.tier)
-        );
-        const selectedQuestions: { id: string }[] = tiered.map(({ id }) => ({ id }));
-
-        if (selectedQuestions.length < questionLimit) {
-          throw new RoomRouteError(409, 'Not enough approved questions to start this game');
-        }
+        const questionIds = await selectRoomQuestionIds(tx, {
+          category: room.category,
+          players,
+          host: actor,
+          hostExcludeQuestionIds: excludeQuestionIds,
+          count: questionLimit,
+        });
 
         // Seen-question history is recorded per presented question by each
         // player's client (guests via localStorage, signed-in via
@@ -775,7 +828,7 @@ export function registerRoomRoutes(
           .set({
             status: 'active',
             phase: 'QUESTION',
-            questionIds: selectedQuestions.map((question) => question.id),
+            questionIds,
             currentQuestionIndex: 0,
             activePlayerId: players[0].id,
             currentAttempt: null,
@@ -891,6 +944,7 @@ export function registerRoomRoutes(
         if (isExpired(room)) {
           throw new RoomRouteError(404, 'Room expired');
         }
+        requireRoomMode(room, 'turns');
         if (room.phase !== 'QUESTION' || room.status !== 'active') {
           throw new RoomRouteError(409, 'Room is not accepting answers');
         }
@@ -966,6 +1020,7 @@ export function registerRoomRoutes(
         if (isExpired(room)) {
           throw new RoomRouteError(404, 'Room expired');
         }
+        requireRoomMode(room, 'turns');
         if (room.phase !== 'REVEAL' || room.status !== 'active' || !room.currentAttempt) {
           throw new RoomRouteError(409, 'Room is not ready to advance');
         }
@@ -1049,6 +1104,7 @@ export function registerRoomRoutes(
           .for('update');
         if (!room) throw new RoomRouteError(404, 'Room not found');
         if (isExpired(room)) throw new RoomRouteError(404, 'Room expired');
+        requireRoomMode(room, 'turns');
         if (room.status !== 'active' || room.phase !== 'REVEAL' || !room.currentAttempt) {
           throw new RoomRouteError(409, 'Room is not accepting disputes');
         }
@@ -1160,6 +1216,7 @@ export function registerRoomRoutes(
           .limit(1)
           .for('update');
         if (!room) throw new RoomRouteError(404, 'Room not found');
+        requireRoomMode(room, 'turns');
         if (
           room.phase !== 'DISPUTE_VOTE' ||
           room.currentDisputeVote?.status !== 'OPEN' ||
@@ -1223,6 +1280,7 @@ export function registerRoomRoutes(
           .for('update');
         if (!room) throw new RoomRouteError(404, 'Room not found');
         if (isExpired(room)) throw new RoomRouteError(404, 'Room expired');
+        requireRoomMode(room, 'turns');
         if (room.status !== 'active' || room.phase !== 'DISPUTE_VOTE') {
           throw new RoomRouteError(409, 'No open dispute vote');
         }
@@ -1264,6 +1322,7 @@ export function registerRoomRoutes(
         if (isExpired(room)) {
           throw new RoomRouteError(404, 'Room expired');
         }
+        requireRoomMode(room, 'turns');
         if (room.phase !== 'ROUND_SCORE' || room.status !== 'active') {
           throw new RoomRouteError(409, 'Room is not ready for the next round');
         }
@@ -1321,6 +1380,7 @@ export function registerRoomRoutes(
         if (isExpired(room)) {
           throw new RoomRouteError(404, 'Room expired');
         }
+        requireRoomMode(room, 'turns');
         if (room.phase !== 'QUESTION' || room.status !== 'active' || !room.activePlayerId) {
           throw new RoomRouteError(409, 'Room is not ready to skip');
         }
@@ -1426,6 +1486,7 @@ export function registerRoomRoutes(
         if (isExpired(room)) {
           throw new RoomRouteError(404, 'Room expired');
         }
+        requireRoomMode(room, 'turns');
         if (room.phase !== 'REVEAL' || room.status !== 'active') {
           throw new RoomRouteError(409, 'Room is not in the reveal phase');
         }
@@ -1509,6 +1570,7 @@ export function registerRoomRoutes(
         if (isExpired(room)) {
           throw new RoomRouteError(404, 'Room expired');
         }
+        requireRoomMode(room, 'turns');
         if (room.status === 'finished' || room.status === 'abandoned') {
           throw new RoomRouteError(409, 'Room has already ended');
         }
@@ -1739,6 +1801,7 @@ export function registerRoomRoutes(
         if (isExpired(room)) {
           throw new RoomRouteError(404, 'Room expired');
         }
+        requireRoomMode(room, 'turns');
         if (room.status === 'finished' || room.status === 'abandoned') {
           throw new RoomRouteError(409, 'Room has already ended');
         }
@@ -1799,6 +1862,7 @@ export function registerRoomRoutes(
         if (isExpired(currentRoom, now)) {
           throw new RoomRouteError(404, 'Room expired');
         }
+        requireRoomMode(currentRoom, 'turns');
 
         const player = await authenticateRoomPlayer(req, currentRoom.id, tx);
         await tx.update(roomPlayers).set({ lastSeenAt: now }).where(eq(roomPlayers.id, player.id));
