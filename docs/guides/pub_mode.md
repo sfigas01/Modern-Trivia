@@ -4,7 +4,7 @@ Up to 20 people answer the same question at once by typing on their phones, whil
 
 ## Switching it on or off
 
-`VITE_PUB_MODE=true` shows pub mode. It is read when the client is built, so set it on the Railway service and redeploy. It is on in `preview` and off in `production` until the owner approves (STE-342).
+`VITE_PUB_MODE=true` shows pub mode. It is read when the client is built, so set it on the Railway service and redeploy. It is on in `preview` and `production` (STE-342).
 
 To switch it off, remove the variable and redeploy. No data changes are needed. The switch hides the screens only: the server routes stay available, and a game in progress can no longer be joined or shown on a shared screen.
 

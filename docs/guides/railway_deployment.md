@@ -56,7 +56,7 @@ paste values into chat, PRs, issues or logs.
 | `ADMIN_API_KEY`                  | yes    | Optional; scripted admin access (`openssl rand -hex 32`)             |
 | `ADMIN_API_KEY_USER_ID`          | —      | Optional; the admin's `users.id`                                     |
 | `VITE_MULTIPLAYER`               | —      | `true` (build-time flag)                                             |
-| `VITE_PUB_MODE`                  | —      | `true` in preview; unset (off) in production (build-time, STE-342)   |
+| `VITE_PUB_MODE`                  | —      | `true` (build-time flag). See `docs/guides/pub_mode.md`              |
 | `VITE_THEME_ROUNDS`              | —      | Unset (off), as on Replit (build-time flag)                          |
 | `THEME_LIVE_GENERATION`          | —      | Unset (off), as on Replit                                            |
 

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Pub mode** — up to 20 people answer the same question at once on their phones, with speed scoring, late joining and an optional shared screen for a laptop or TV. Hidden until `VITE_PUB_MODE` is switched on (STE-215)
+- **Pub mode** — up to 20 people answer the same question at once on their phones, with speed scoring, late joining and an optional shared screen for a laptop or TV. (STE-215)
 
 ## [v0.11.0] - 2026-09-30
 
