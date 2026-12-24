@@ -114,6 +114,17 @@ describe('each step', () => {
     expect(screen.queryByRole('button', { name: /Remove/ })).toBeNull();
   });
 
+  it('lobby: gives only the host the shared screen’s address', async () => {
+    await open(sampleSnapshot('LOBBY', AS_HOST));
+    expect(screen.getByRole('link', { name: 'Open It Here' })).toHaveAttribute(
+      'href',
+      '/room/K7MPX/screen'
+    );
+
+    await send(sampleSnapshot('LOBBY'));
+    expect(screen.queryByRole('link', { name: 'Open It Here' })).toBeNull();
+  });
+
   it('get ready: shows category, difficulty and points', async () => {
     await open(sampleSnapshot('GET_READY'));
     expect(screen.getByText('Question 7 of 20')).toBeInTheDocument();

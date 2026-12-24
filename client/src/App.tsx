@@ -9,7 +9,7 @@ import Home from '@/pages/Home';
 import JoinGame from '@/pages/JoinGame';
 import NotFound from '@/pages/not-found';
 import { BootScreen } from '@/components/BootScreen';
-import { MULTIPLAYER } from '@/lib/featureFlags';
+import { MULTIPLAYER, PUB_MODE } from '@/lib/featureFlags';
 import { lazyPage } from '@/lib/lazy-page';
 
 // Home and Join stay in the first download because invite links open them.
@@ -17,6 +17,7 @@ import { lazyPage } from '@/lib/lazy-page';
 const Game = lazyPage(() => import('@/pages/Game'));
 const HostGame = lazyPage(() => import('@/pages/HostGame'));
 const Room = lazyPage(() => import('@/pages/Room'));
+const PubScreen = lazyPage(() => import('@/pages/PubScreen'));
 const Privacy = lazyPage(() => import('@/pages/privacy'));
 const Admin = lazyPage(() => import('@/pages/Admin'));
 const AdminStaging = lazyPage(() => import('@/pages/admin-staging'));
@@ -50,6 +51,7 @@ function Router() {
       {MULTIPLAYER && <Route path="/join" component={JoinGame} />}
       {MULTIPLAYER && <Route path="/join/:code" component={JoinGame} />}
       {MULTIPLAYER && <Route path="/room/:code" component={Room} />}
+      {MULTIPLAYER && PUB_MODE && <Route path="/room/:code/screen" component={PubScreen} />}
       <Route path="/privacy" component={Privacy} />
       <Route path="/admin" component={Admin} />
       <Route path="/admin/staging" component={AdminStaging} />

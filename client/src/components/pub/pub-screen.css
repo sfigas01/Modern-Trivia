@@ -1,0 +1,296 @@
+/* Pub mode shared screen (STE-340). Builds on pixel.css and pub.css.
+   Everything is sized in --u, 1% of the width of the largest 16:9 area that fits,
+   so a 720p laptop and a 1080p TV show the same layout at different sizes. */
+
+.tc-tv {
+  --u: min(1vw, 1.7778vh);
+  position: relative;
+  box-sizing: border-box;
+  min-height: 100vh;
+  width: calc(100 * var(--u));
+  margin: 0 auto;
+  padding: calc(2 * var(--u));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(1.6 * var(--u));
+}
+.tc-tv__text {
+  margin: 0;
+  text-align: center;
+  font-size: calc(2.5 * var(--u));
+  line-height: 1.1;
+}
+.tc-tv__center {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(4 * var(--u));
+}
+
+/* ---------- Shared pieces, at screen size ---------- */
+.tc-tv .tc-frame__title {
+  padding: calc(1 * var(--u));
+  font-size: calc(1.6 * var(--u));
+}
+.tc-tv .tc-frame__body {
+  gap: calc(1.4 * var(--u));
+  padding: calc(1.2 * var(--u));
+}
+.tc-tv .tc-tagline,
+.tc-tv .tc-chip,
+.tc-tv .tc-banner,
+.tc-tv .tc-pub-time__label,
+.tc-tv .tc-verdict__label {
+  font-size: calc(1.5 * var(--u));
+}
+.tc-tv .tc-tagline {
+  padding: calc(0.8 * var(--u)) calc(1.4 * var(--u));
+}
+.tc-tv .tc-chip {
+  padding: calc(0.6 * var(--u)) calc(1 * var(--u));
+}
+.tc-tv .tc-chips {
+  gap: calc(1 * var(--u));
+}
+.tc-tv .tc-game-over {
+  font-size: calc(4 * var(--u));
+}
+/* Over the page, so that losing the connection doesn't move everything. It fits
+   between the question count and the room code. */
+.tc-tv .tc-banner {
+  position: fixed;
+  top: calc(0.6 * var(--u));
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* ---------- Top of each question ---------- */
+/* Stays at the top of the screen; any spare room goes around what follows. */
+.tc-tv__top {
+  display: flex;
+  align-items: stretch;
+  gap: calc(2 * var(--u));
+  margin-bottom: auto;
+}
+.tc-tv__top ~ :last-child {
+  margin-bottom: auto;
+}
+.tc-tv__progress {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: calc(1 * var(--u));
+}
+.tc-tv__count {
+  align-self: flex-start;
+  margin: 0;
+  padding: calc(0.8 * var(--u)) calc(1.4 * var(--u));
+  background: var(--tc-panel-400);
+  border: 3px solid var(--tc-ink);
+  box-shadow: 3px 3px 0 var(--tc-ink);
+  font-family: var(--tc-font-pixel);
+  font-size: calc(1.5 * var(--u));
+  line-height: 1.4;
+}
+.tc-tv .tc-pub-time {
+  flex: 0 0 auto;
+  padding: calc(0.7 * var(--u)) calc(1 * var(--u)) calc(1 * var(--u));
+}
+.tc-tv .tc-pub-time__label {
+  margin-bottom: calc(0.7 * var(--u));
+}
+.tc-tv .tc-pub-time__track {
+  height: calc(1.2 * var(--u));
+}
+.tc-tv__join {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: calc(1.4 * var(--u));
+  padding: calc(0.8 * var(--u)) calc(1.4 * var(--u)) calc(0.8 * var(--u)) calc(0.8 * var(--u));
+}
+.tc-tv__join .tc-qr {
+  padding: 0;
+  box-shadow: none;
+}
+.tc-tv .tc-qr svg {
+  width: calc(var(--qr, 9) * var(--u));
+  height: calc(var(--qr, 9) * var(--u));
+}
+.tc-tv .tc-room-code {
+  margin-top: calc(0.8 * var(--u));
+  font-size: calc(var(--code, 2.6) * var(--u));
+  line-height: 1.2;
+}
+
+/* ---------- Two halves: lobby and reveal ---------- */
+.tc-tv__split {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: 57fr 39fr;
+  align-items: center;
+  gap: calc(2 * var(--u));
+}
+.tc-tv__split > * {
+  min-width: 0;
+}
+.tc-tv__split--lobby {
+  --qr: 22;
+  --code: 5;
+  grid-template-columns: 36fr 58fr;
+}
+
+/* ---------- Question ---------- */
+.tc-tv__question {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  padding: calc(2 * var(--u));
+}
+.tc-tv__question-text {
+  margin: auto 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+  font-family: var(--tc-font-body);
+  font-size: calc(6 * var(--u));
+  font-weight: 400;
+  line-height: 1.05;
+  text-shadow: 2px 2px 0 var(--tc-ink);
+}
+.tc-tv__question-text[data-size='m'] {
+  font-size: calc(4.8 * var(--u));
+}
+.tc-tv__question-text[data-size='s'] {
+  font-size: calc(3.6 * var(--u));
+}
+
+/* ---------- Reveal ---------- */
+.tc-tv__answer {
+  display: flex;
+  flex-direction: column;
+  gap: calc(1.4 * var(--u));
+}
+.tc-tv__asked {
+  padding: calc(0.9 * var(--u)) calc(1.4 * var(--u));
+  text-align: center;
+  overflow-wrap: anywhere;
+  font-size: calc(2.3 * var(--u));
+  line-height: 1.05;
+}
+.tc-tv__answer-top {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.tc-tv .tc-verdict {
+  min-height: 0;
+  gap: calc(0.9 * var(--u));
+  padding: calc(1 * var(--u)) calc(1.4 * var(--u));
+}
+.tc-tv .tc-verdict__answer {
+  font-size: calc(5 * var(--u));
+}
+.tc-tv .tc-verdict__answer[data-size='m'] {
+  font-size: calc(3.4 * var(--u));
+}
+.tc-tv .tc-verdict__answer[data-size='s'] {
+  font-size: calc(2.7 * var(--u));
+}
+.tc-tv .tc-parchment {
+  padding: calc(1.2 * var(--u)) calc(1.4 * var(--u));
+  text-align: center;
+  overflow-wrap: anywhere;
+  font-size: calc(2.9 * var(--u));
+  line-height: 1.05;
+}
+.tc-tv .tc-parchment[data-size='m'] {
+  font-size: calc(2.5 * var(--u));
+}
+.tc-tv .tc-parchment[data-size='s'] {
+  font-size: calc(1.9 * var(--u));
+}
+/* Phones show both in full, so text too long for the screen ends in dots here. */
+.tc-tv__asked > p,
+.tc-tv .tc-parchment > p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines);
+  margin: 0;
+  overflow: hidden;
+}
+.tc-tv__asked {
+  --lines: 2;
+}
+.tc-tv .tc-parchment {
+  --lines: 7;
+}
+
+/* ---------- Names and scores ---------- */
+.tc-tv__columns > .tc-stack {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(var(--rows), auto);
+  grid-auto-columns: minmax(0, 1fr);
+  gap: calc(0.6 * var(--u)) calc(1.2 * var(--u));
+}
+.tc-tv .tc-player,
+.tc-tv .tc-standing {
+  min-width: 0;
+  gap: calc(0.9 * var(--u));
+  padding: calc(0.35 * var(--u)) calc(0.9 * var(--u));
+}
+.tc-tv .tc-player__name,
+.tc-tv .tc-standing__name {
+  font-size: calc(2.4 * var(--u));
+  line-height: 1.1;
+}
+.tc-tv .tc-avatar {
+  width: calc(2.6 * var(--u));
+  height: calc(2.6 * var(--u));
+  font-size: calc(1.2 * var(--u));
+}
+/* Leaves the host's name room to show in full. */
+.tc-tv .tc-badge {
+  display: none;
+}
+.tc-tv .tc-standing__rank,
+.tc-tv .tc-standing__score {
+  font-size: calc(1.5 * var(--u));
+}
+.tc-tv .tc-tv__winner {
+  align-self: center;
+  padding: calc(0.8 * var(--u)) calc(1.6 * var(--u));
+  background: var(--tc-panel-400);
+  border: 4px solid var(--tc-ink);
+  box-shadow: 4px 4px 0 var(--tc-ink);
+  overflow-wrap: anywhere;
+  font-size: calc(2.6 * var(--u));
+}
+/* All 20 places have to fit under the winner. */
+.tc-tv__winner + .tc-frame .tc-stack {
+  row-gap: calc(0.35 * var(--u));
+}
+.tc-tv__winner + .tc-frame .tc-standing {
+  padding-block: 0;
+}
+
+/* ---------- Taller than wide, such as a phone: stack it and let it scroll ---------- */
+@media (orientation: portrait) {
+  .tc-tv {
+    --u: 1.8vw;
+    width: 100%;
+  }
+  .tc-tv__top {
+    flex-direction: column-reverse;
+  }
+  .tc-tv__split,
+  .tc-tv__split--lobby {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
