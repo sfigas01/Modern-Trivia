@@ -1,4 +1,3 @@
-import { QRCodeSVG } from 'qrcode.react';
 import { toast } from 'sonner';
 import { useLocation } from 'wouter';
 import { PUB_MAX_PLAYERS, type PubSnapshot } from '@shared/models/pub';
@@ -6,13 +5,20 @@ import { PUB_MAX_PLAYERS, type PubSnapshot } from '@shared/models/pub';
 import type { UsePubRoomResult } from '@/hooks/use-pub-room';
 import { getGuestSeenIds } from '@/lib/guest-seen';
 import { clearRoomSession } from '@/lib/room-session';
-import { PixelBusy, PixelButton, PixelFrame, PixelPageHeader } from '@/components/pixel/Pixel';
+import {
+  PixelBusy,
+  PixelButton,
+  PixelFrame,
+  PixelPageHeader,
+  pixelButtonClass,
+} from '@/components/pixel/Pixel';
 import { PixelChip, PixelFactCard, PixelQuestionCard } from '@/components/pixel/Game';
 import { PubCountdown } from './PubCountdown';
 import { PubEndButton, PubWrongAnswers } from './PubHostControls';
 import { PubPlayers } from './PubPlayers';
+import { PubQr } from './PubQr';
 import { PubMyRank, PubStandings } from './PubStandings';
-import { ordinal, plural } from './pub-format';
+import { categoriesLabel, ordinal, plural, winnerLabel } from './pub-format';
 
 // Every pub mode phone screen except the question itself (PubQuestion.tsx).
 
@@ -30,9 +36,6 @@ export function PubLobby({ room, snapshot }: Omit<StepProps<'LOBBY'>, 'receivedA
   const { code, players, viewer } = snapshot;
   const { start, end } = room;
   const canStart = players.length >= MIN_PLAYERS;
-  const categories = snapshot.categories.includes('All')
-    ? 'All categories'
-    : snapshot.categories.join(', ');
 
   async function copyLink() {
     try {
@@ -76,21 +79,33 @@ export function PubLobby({ room, snapshot }: Omit<StepProps<'LOBBY'>, 'receivedA
 
       <PixelFrame title="Room Code">
         <p className="tc-room-code">{code}</p>
-        <div className="tc-qr">
-          <QRCodeSVG
-            value={`${window.location.origin}/?code=${encodeURIComponent(code)}`}
-            size={160}
-            marginSize={1}
-            title={`Scan to join room ${code}`}
-          />
-        </div>
+        <PubQr code={code} />
         <PixelButton variant="magenta" block onClick={copyLink}>
           Copy Join Link
         </PixelButton>
         <p className="tc-hint tc-pub-center">
-          {snapshot.questionCount} questions · {categories}
+          {snapshot.questionCount} questions · {categoriesLabel(snapshot.categories)}
         </p>
       </PixelFrame>
+
+      {viewer?.isHost && (
+        <PixelFrame title="Got a laptop or TV?">
+          <p className="tc-hint tc-pub-center">
+            Show the questions and scores on a big screen. Open this address on it:
+          </p>
+          <p className="tc-pub-address">
+            {window.location.host}/room/{code}/screen
+          </p>
+          <a
+            href={`/room/${code}/screen`}
+            target="_blank"
+            rel="noopener"
+            className={pixelButtonClass({ variant: 'stone', block: true })}
+          >
+            Open It Here
+          </a>
+        </PixelFrame>
+      )}
 
       <PixelFrame title={`Players (${players.length}/${PUB_MAX_PLAYERS})`}>
         {players.length > 0 ? (
@@ -213,8 +228,6 @@ export function PubLeaderboard({ snapshot, receivedAt }: Omit<StepProps<'LEADERB
 export function PubFinalResults({ snapshot }: { snapshot: SnapshotFor<'FINAL_RESULTS'> }) {
   const [, setLocation] = useLocation();
   const { myStanding, standings, viewer } = snapshot;
-  const winners = standings.filter(({ rank, score }) => rank === 1 && score > 0);
-  const names = winners.map(({ nickname }) => nickname).join(' & ');
 
   return (
     <>
@@ -222,12 +235,10 @@ export function PubFinalResults({ snapshot }: { snapshot: SnapshotFor<'FINAL_RES
         <p className="tc-pill">Game Over</p>
         <h1 className="tc-game-over">Final Results</h1>
         <p className="tc-tagline" data-testid="pub-winner">
-          {winners.length === 0 && 'The game ended without a winner'}
-          {winners.length === 1 && `Winner: ${names}`}
-          {winners.length > 1 && `It’s a tie: ${names}`}
+          {winnerLabel(standings)}
         </p>
       </header>
-      {myStanding && winners.length > 0 && (
+      {myStanding && standings.some(({ score }) => score > 0) && (
         <PubMyRank standing={myStanding} total={standings.length} />
       )}
       {standings.length > 0 && (
