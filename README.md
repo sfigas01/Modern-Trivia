@@ -165,9 +165,18 @@ The build process:
 2. Bundles the Express server with esbuild → `dist/index.cjs`
 3. Optimizes and minifies for production
 
+### Quality loop
+
+Two free checks, with no AI calls ([guide](docs/guides/quality_loop.md)):
+
+```bash
+npm run eval:marking   # does the game accept fair answers and refuse wrong ones?
+npm run check:rules    # does any live question break a basic rule?
+```
+
 ### Question Quality Audit
 
-Run the question-database quality audit:
+Run the static audit on a question file (`--input <file>`; the default is the old bundled set, not the live library):
 
 ```bash
 npm run audit:questions
