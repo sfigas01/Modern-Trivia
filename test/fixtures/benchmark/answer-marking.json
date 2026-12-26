@@ -1,0 +1,211 @@
+[
+  {
+    "id": "exact",
+    "answer": "Ludwig van Beethoven",
+    "acceptableAnswers": ["Beethoven"],
+    "typed": "ludwig van beethoven",
+    "fair": true,
+    "pattern": "Same answer, different capitals"
+  },
+  {
+    "id": "surname-listed",
+    "answer": "Ludwig van Beethoven",
+    "acceptableAnswers": ["Beethoven"],
+    "typed": "beethoven",
+    "fair": true,
+    "pattern": "Surname, listed as accepted"
+  },
+  {
+    "id": "missing-article",
+    "answer": "The Rolling Stones",
+    "acceptableAnswers": [],
+    "typed": "Rolling Stones",
+    "fair": true,
+    "pattern": "Left out 'the'"
+  },
+  {
+    "id": "short-form-listed",
+    "answer": "New South Wales",
+    "acceptableAnswers": ["NSW"],
+    "typed": "N.S.W.",
+    "fair": true,
+    "pattern": "Listed short form, with full stops"
+  },
+  {
+    "id": "one-letter-off",
+    "answer": "Saskatchewan",
+    "acceptableAnswers": [],
+    "typed": "Saskatchewen",
+    "fair": true,
+    "pattern": "One wrong letter"
+  },
+  {
+    "id": "two-letters-swapped",
+    "answer": "Giraffe",
+    "acceptableAnswers": [],
+    "typed": "Girafef",
+    "fair": true,
+    "pattern": "Two letters swapped"
+  },
+  {
+    "id": "number-word",
+    "answer": "9",
+    "acceptableAnswers": [],
+    "typed": "nine",
+    "fair": true,
+    "pattern": "Number written as a word"
+  },
+  {
+    "id": "missing-accent",
+    "answer": "Curaçao",
+    "acceptableAnswers": [],
+    "typed": "Curacao",
+    "fair": true,
+    "pattern": "Left out an accent"
+  },
+  {
+    "id": "sounds-right-long",
+    "answer": "Bolognese",
+    "acceptableAnswers": ["Spaghetti bolognese"],
+    "typed": "Bolinase",
+    "fair": true,
+    "pattern": "Spelled the way it sounds",
+    "knownGap": true
+  },
+  {
+    "id": "sounds-right-name",
+    "answer": "Serena Williams",
+    "acceptableAnswers": ["Williams"],
+    "typed": "Sarina Willyums",
+    "fair": true,
+    "pattern": "Name spelled the way it sounds",
+    "knownGap": true
+  },
+  {
+    "id": "name-run-together",
+    "answer": "Robert De Niro",
+    "acceptableAnswers": ["De Niro"],
+    "typed": "Diniro",
+    "fair": true,
+    "pattern": "Two-part surname run together, one letter off",
+    "knownGap": true
+  },
+  {
+    "id": "title-abbreviated",
+    "answer": "Doctor Strange",
+    "acceptableAnswers": [],
+    "typed": "Dr strange",
+    "fair": true,
+    "pattern": "Title shortened",
+    "knownGap": true
+  },
+  {
+    "id": "joining-word-missing",
+    "answer": "Salt and vinegar",
+    "acceptableAnswers": [],
+    "typed": "Salt vinegar",
+    "fair": true,
+    "pattern": "Left out 'and'",
+    "knownGap": true
+  },
+  {
+    "id": "joining-word-and-typo",
+    "answer": "Salt and pepper",
+    "acceptableAnswers": [],
+    "typed": "Slat peper",
+    "fair": true,
+    "pattern": "Left out 'and', with typos",
+    "knownGap": true
+  },
+  {
+    "id": "short-action",
+    "answer": "Unlocks a door",
+    "acceptableAnswers": [],
+    "typed": "Unlocks",
+    "fair": true,
+    "pattern": "Gave the key word of a longer answer",
+    "knownGap": true
+  },
+  {
+    "id": "neighbouring-year",
+    "answer": "1987",
+    "acceptableAnswers": [],
+    "typed": "1988",
+    "fair": false,
+    "pattern": "The year next door"
+  },
+  {
+    "id": "neighbouring-number",
+    "answer": "12",
+    "acceptableAnswers": [],
+    "typed": "13",
+    "fair": false,
+    "pattern": "The number next door"
+  },
+  {
+    "id": "similar-country",
+    "answer": "Austria",
+    "acceptableAnswers": [],
+    "typed": "Australia",
+    "fair": false,
+    "pattern": "A different country with a similar name"
+  },
+  {
+    "id": "one-letter-country",
+    "answer": "Iran",
+    "acceptableAnswers": [],
+    "typed": "Iraq",
+    "fair": false,
+    "pattern": "A different country, one letter apart"
+  },
+  {
+    "id": "too-general",
+    "answer": "Lake Geneva",
+    "acceptableAnswers": ["Geneva"],
+    "typed": "Lake",
+    "fair": false,
+    "pattern": "Only the general word"
+  },
+  {
+    "id": "same-surname",
+    "answer": "Serena Williams",
+    "acceptableAnswers": [],
+    "typed": "Venus Williams",
+    "fair": false,
+    "pattern": "A different person with the same surname"
+  },
+  {
+    "id": "same-first-word",
+    "answer": "North Korea",
+    "acceptableAnswers": [],
+    "typed": "South Korea",
+    "fair": false,
+    "pattern": "Opposite of the answer",
+    "knownGap": true
+  },
+  {
+    "id": "opposite-term",
+    "answer": "Hypothermia",
+    "acceptableAnswers": [],
+    "typed": "Hyperthermia",
+    "fair": false,
+    "pattern": "A different term, two letters apart",
+    "knownGap": true
+  },
+  {
+    "id": "one-letter-place",
+    "answer": "Mauritius",
+    "acceptableAnswers": [],
+    "typed": "Mauritania",
+    "fair": false,
+    "pattern": "A different country, few letters apart"
+  },
+  {
+    "id": "empty",
+    "answer": "Giraffe",
+    "acceptableAnswers": [],
+    "typed": " ",
+    "fair": false,
+    "pattern": "Nothing typed"
+  }
+]
