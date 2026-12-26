@@ -54,65 +54,22 @@ jobs:
         if: steps.cadence.outputs.run_audit == 'true'
         run: npm ci
 
-      - name: Run question quality audit
+      # Reads the public questions endpoint, so no key is needed. The report holds
+      # ids, rules and counts only: this repository, its run summaries and its
+      # uploaded files are public, and the owner plays the game.
+      - name: Check the live library
         if: steps.cadence.outputs.run_audit == 'true'
-        id: run_audit
-        env:
-          REPORT_JSON: ${{ runner.temp }}/question-quality-report.json
-          REPORT_MD: ${{ runner.temp }}/question-quality-report.md
         run: |
-          set +e
-          npm run audit:questions -- --json "$REPORT_JSON" --markdown "$REPORT_MD" --fail-on-high
-          exit_code="$?"
-          echo "exit_code=$exit_code" >> "$GITHUB_OUTPUT"
-          exit 0
+          status=0
+          npm run check:rules -- --out "$RUNNER_TEMP/live-rules" || status=$?
+          if [ -f "$RUNNER_TEMP/live-rules/live-rules.md" ]; then
+            cat "$RUNNER_TEMP/live-rules/live-rules.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
 
-      - name: Add run summary
-        if: steps.cadence.outputs.run_audit == 'true'
-        env:
-          REPORT_JSON: ${{ runner.temp }}/question-quality-report.json
-          REPORT_MD: ${{ runner.temp }}/question-quality-report.md
-          AUDIT_EXIT_CODE: ${{ steps.run_audit.outputs.exit_code }}
-        run: |
-          node <<'EOF'
-          const fs = require('fs');
-          const path = process.env.REPORT_JSON;
-          const summaryPath = process.env.GITHUB_STEP_SUMMARY;
-          const exitCode = process.env.AUDIT_EXIT_CODE || '1';
-
-          if (!fs.existsSync(path)) {
-            fs.appendFileSync(summaryPath, 'Question quality report was not generated.\n');
-            process.exit(0);
-          }
-
-          const report = JSON.parse(fs.readFileSync(path, 'utf8'));
-          const lines = [
-            '## Question Quality Audit',
-            '',
-            `- Questions scanned: ${report.totalQuestions}`,
-            `- Flagged questions: ${report.flaggedQuestionCount}`,
-            `- High findings: ${report.findingsBySeverity.high}`,
-            `- Medium findings: ${report.findingsBySeverity.medium}`,
-            `- Low findings: ${report.findingsBySeverity.low}`,
-            `- Threshold result: ${exitCode === '0' ? 'PASS' : 'FAIL (high findings present)'}`,
-            '',
-            `Markdown report: ${process.env.REPORT_MD}`,
-          ];
-
-          fs.appendFileSync(summaryPath, `${lines.join('\n')}\n`);
-          EOF
-
-      - name: Upload question audit report
-        if: steps.cadence.outputs.run_audit == 'true'
+      - name: Upload the report
+        if: always() && steps.cadence.outputs.run_audit == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: question-quality-audit-report
-          path: |
-            ${{ runner.temp }}/question-quality-report.json
-            ${{ runner.temp }}/question-quality-report.md
-
-      - name: Enforce high-severity threshold
-        if: steps.cadence.outputs.run_audit == 'true' && steps.run_audit.outputs.exit_code != '0'
-        run: |
-          echo "High-severity question-quality findings detected."
-          exit 1
+          name: live-library-rules
+          path: ${{ runner.temp }}/live-rules
