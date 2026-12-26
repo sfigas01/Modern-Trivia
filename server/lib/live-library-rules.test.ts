@@ -41,6 +41,14 @@ describe('checkLiveRules', () => {
     expect(rules(q)).toContain('high:question_words_marked_correct');
   });
 
+  it('flags a long answer written out in full in the question', () => {
+    const q = question({
+      question: 'Who wrote the novel One Hundred Years of Solitude?',
+      answer: 'One Hundred Years of Solitude',
+    });
+    expect(rules(q)).toContain('high:question_words_marked_correct');
+  });
+
   it('treats a shared word as a hint when the game would not give the point', () => {
     const q = question({
       question: 'Which lake is the largest of the Italian lakes?',

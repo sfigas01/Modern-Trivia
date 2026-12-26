@@ -41,16 +41,20 @@ const SEVERAL_ANSWERS =
   /\b(?:what|which|name|list|give)(?:\s+(?:are|were|the|other|main))*\s+(?:two|three|four|five|[2-5])\b(?!-)/i;
 const QUESTION_WORD = /[^\s.,;:!?"“”()[\]]+/g;
 
-/** True when a player could copy one to three words from the question and be marked right. */
+/** True when a player could copy words from the question and be marked right. */
 export function questionWordsMarkedCorrect(question: LiveQuestion): boolean {
   const words = question.question.match(QUESTION_WORD) ?? [];
-  return words.some((_, start) =>
-    [1, 2, 3].some(
-      (size) =>
-        start + size <= words.length &&
-        accepts(question, words.slice(start, start + size).join(' '))
-    )
+  // Try runs as long as the longest accepted form, so a full title in the question is caught.
+  const longest = Math.max(
+    3,
+    ...[question.answer, ...(question.acceptableAnswers ?? [])].map((a) => a.split(/\s+/).length)
   );
+  for (let start = 0; start < words.length; start++) {
+    for (let end = start + 1; end <= Math.min(words.length, start + longest); end++) {
+      if (accepts(question, words.slice(start, end).join(' '))) return true;
+    }
+  }
+  return false;
 }
 
 export function checkLiveRules(questions: LiveQuestion[], now = new Date()): LiveRulesReport {
