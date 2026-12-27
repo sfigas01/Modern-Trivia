@@ -90,6 +90,13 @@ describe('replayDisputes', () => {
     expect(ruling(dispute())).toBeNull();
   });
 
+  it('does not read a dispute closed after review as a ruling', () => {
+    const closed = { status: 'resolved', resolutionNote: 'Closed after review: question fixed' };
+    expect(ruling(dispute(closed))).toBeNull();
+    expect(ruling(dispute({ ...closed, outcome: 'rejected' }))).toBe('refuse');
+    expect(ruling(dispute({ ...closed, resolutionNote: 'Accepted by admin' }))).toBe('accept');
+  });
+
   it('skips rewritten, retired and missing questions', () => {
     const d = dispute({ outcome: 'approved' });
     expect(replay(d, question({ question: 'A new wording?' })).outOfDate).toBe(1);

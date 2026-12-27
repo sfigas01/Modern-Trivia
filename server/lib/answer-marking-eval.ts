@@ -5,6 +5,7 @@
  * never a question, an answer or what a player typed, so they are safe to show the owner.
  */
 import { normalize, verifyAttempt, type Question } from '../../shared/lib/answers';
+import { REVIEW_NOTE_PREFIX } from './close-disputes';
 
 export interface MarkingCase {
   id: string;
@@ -84,6 +85,7 @@ export interface ReplayDispute {
   submittedAnswer: string | null;
   status: string;
   outcome?: string | null;
+  resolutionNote?: string | null;
 }
 
 export interface ReplayQuestion extends Markable {
@@ -105,10 +107,15 @@ export interface ReplayResult {
   waiting: number;
 }
 
-/** What a person decided. The owner's decision wins over the room's vote. */
+/**
+ * What a person decided. The owner's decision wins over the room's vote. Closing a dispute after
+ * reviewing its question is not a decision on the answer, so then only the vote counts.
+ */
 export function ruling(dispute: ReplayDispute): 'accept' | 'refuse' | null {
-  if (dispute.status === 'resolved') return 'accept';
-  if (dispute.status === 'rejected') return 'refuse';
+  if (!dispute.resolutionNote?.startsWith(REVIEW_NOTE_PREFIX)) {
+    if (dispute.status === 'resolved') return 'accept';
+    if (dispute.status === 'rejected') return 'refuse';
+  }
   if (dispute.outcome === 'approved') return 'accept';
   if (dispute.outcome === 'rejected') return 'refuse';
   return null;

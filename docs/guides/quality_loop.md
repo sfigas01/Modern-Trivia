@@ -47,7 +47,16 @@ In a cloud session, add `NODE_USE_ENV_PROXY=1` to either command.
 1. Run `npm run eval:marking -- --live` for the ids. Judge the disputes privately.
 2. Show the owner a numbered batch, with the question and the problem and never the answer or what was typed. Follow [library-review-guide.md](library-review-guide.md).
 3. Apply approved changes with [apply:decisions](apply-decisions.md): dry run, approval, apply.
-4. Close the dispute, and add a twin case if the marking was at fault.
+4. Add a twin case if the marking was at fault.
+5. With the owner's approval, close the reviewed disputes:
+
+```sh
+npm run close:disputes -- --plan <plan.json>            # dry run
+npm run close:disputes -- --plan <plan.json> --apply
+npm run close:disputes -- --undo <closed.jsonl> --apply # reopen them
+```
+
+The plan is a list of `{ "id", "status": "resolved" | "rejected", "reason" }`, and the reason must not contain an answer. The script only touches pending disputes and never deletes. Its note starts with "Closed after review", which tells eval 1 that nobody ruled on the answer itself.
 
 ## Answer secrecy
 
@@ -59,5 +68,7 @@ Both commands print ids, rules and counts only. Their reports can be shown to an
 | ----------------------------------- | -------------------------------------------- |
 | `server/lib/answer-marking-eval.ts` | Scoring, dispute replay and confused answers |
 | `script/answer-marking-eval.ts`     | CLI for eval 1                               |
+| `server/lib/close-disputes.ts`      | Closing and reopening reviewed disputes      |
+| `script/close-disputes.ts`          | CLI for closing disputes                     |
 | `server/lib/live-library-rules.ts`  | Rules and the answer-free report             |
 | `script/live-library-rules.ts`      | CLI for eval 2                               |
