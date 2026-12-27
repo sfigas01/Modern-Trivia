@@ -38,6 +38,8 @@ It writes two files to the gitignored `reports/make-questions/<run>/`:
 
 ## 3. Review
 
+The pipeline, `load:questions` and the staging page's older Guardian share one automatic check, `server/lib/question-gate.ts`. It stops a question when the game would mark words copied from the question as correct, or when it asks for several answers. The two Guardians rewrite such a question; the loader refuses the batch until it is fixed.
+
 Check any doubtful fact by hand, then show the owner the table. Remove the questions they turn down from the batch file and make the edits they ask for.
 
 ## 4. Load

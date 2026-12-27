@@ -39,6 +39,10 @@ export interface LiveRulesReport {
 /** "Which two…", "what three…", "name four…": the game marks one typed answer. */
 const SEVERAL_ANSWERS =
   /\b(?:what|which|name|list|give)(?:\s+(?:are|were|the|other|main))*\s+(?:two|three|four|five|[2-5])\b(?!-)/i;
+export function asksForSeveralAnswers(question: string): boolean {
+  return SEVERAL_ANSWERS.test(question);
+}
+
 const QUESTION_WORD = /[^\s.,;:!?"“”()[\]]+/g;
 
 /** True when a player could copy words from the question and be marked right. */
@@ -79,7 +83,7 @@ export function checkLiveRules(questions: LiveQuestion[], now = new Date()): Liv
     if (questionWordsMarkedCorrect(q)) {
       add({ questionId: q.id, severity: 'high', rule: 'question_words_marked_correct' });
     }
-    if (SEVERAL_ANSWERS.test(q.question)) {
+    if (asksForSeveralAnswers(q.question)) {
       add({ questionId: q.id, severity: 'medium', rule: 'asks_for_several_answers' });
     }
   }

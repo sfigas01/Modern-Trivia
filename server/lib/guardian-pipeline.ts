@@ -33,7 +33,7 @@ import {
   type QuestionEvidence,
   type WikipediaArticle,
 } from './question-evidence';
-import { auditQuestionQuality } from './question-quality-audit';
+import { gateQuestions, safeAcceptedAnswers } from './question-gate';
 import { JUDGE_CALIBRATION_V3 } from './trivia-style-guide';
 
 export const PIPELINE_VERSION = 'sourced-v1' as const;
@@ -807,7 +807,7 @@ async function research(
 const wikipediaOnly = (pack: SourcePack): SourcePack => ({ ...pack, webNotes: '' });
 
 function auditProblems(draft: Draft): string[] {
-  const report = auditQuestionQuality([
+  const report = gateQuestions([
     { ...draft, id: 'draft', tags: [draft.region], status: 'pending' } as unknown as InsertQuestion,
   ]);
   return report.findings.filter((f) => f.severity === 'high').map((f) => f.message);
@@ -1123,7 +1123,13 @@ async function checkDraft(
     ...draft,
     explanation: kept.join(' '),
     difficulty: taste.difficulty ?? draft.difficulty,
-    acceptableAnswers: Array.from(new Set([...draft.acceptableAnswers, ...taste.missingAccepted])),
+    // The draft has passed the gate, so what the reviewer adds must be safe too.
+    acceptableAnswers: Array.from(
+      new Set([
+        ...draft.acceptableAnswers,
+        ...safeAcceptedAnswers(draft.question, taste.missingAccepted),
+      ])
+    ),
   };
   const overlap = await overlapProblems(checked, input.library, deps);
   if (overlap.length > 0) {
@@ -1174,7 +1180,7 @@ function toPipelineQuestion({ draft, plan, evidence }: ReadyDraft): PipelineQues
     ...parsed,
     status: 'pending' as const,
     aiAnalysis: {
-      qaFindings: auditQuestionQuality([parsed]).findings,
+      qaFindings: gateQuestions([parsed]).findings,
       factCheck: {
         questionId: id,
         verdict: 'pass',
