@@ -4,6 +4,7 @@ import {
   closePlanSchema,
   planCloses,
   REVIEW_NOTE_PREFIX,
+  stillAsPlanned,
   undoCloses,
   unverified,
   type DisputeState,
@@ -49,6 +50,15 @@ describe('closing disputes', () => {
       changes: [],
       skipped: ['a'],
     });
+  });
+
+  it('notices a ruling made after the plan was read', () => {
+    const [change] = planCloses(plan, new Map([state('a')])).changes;
+    expect(stillAsPlanned(change, new Map([state('a')]))).toBe(true);
+    expect(stillAsPlanned(change, new Map([state('a', 'rejected', 'Rejected by admin')]))).toBe(
+      false
+    );
+    expect(stillAsPlanned(change, new Map())).toBe(false);
   });
 
   it('reports a change the read-back does not show', () => {

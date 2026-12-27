@@ -74,6 +74,11 @@ export function undoCloses(
   return { changes, skipped };
 }
 
+/** Checked just before each write, so a ruling made since the plan was read is never overwritten. */
+export function stillAsPlanned(change: DisputeChange, live: Map<string, DisputeState>): boolean {
+  return matches(live.get(change.id), change.from);
+}
+
 export function unverified(changes: DisputeChange[], live: Map<string, DisputeState>): string[] {
   return changes.filter((c) => !matches(live.get(c.id), c.to)).map((c) => c.id);
 }

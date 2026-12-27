@@ -19,6 +19,7 @@ import { toBatches } from '../server/lib/apply-decisions';
 import {
   closePlanSchema,
   planCloses,
+  stillAsPlanned,
   undoCloses,
   unverified,
   type DisputeChange,
@@ -84,6 +85,8 @@ async function main(): Promise<void> {
   try {
     for (const [i, batch] of batches.entries()) {
       for (const change of batch) {
+        if (!stillAsPlanned(change, await api.allDisputes()))
+          throw new Error(`${change.id} changed since the plan was read. Stopping.`);
         await api.patchDispute(change.id, change.to);
         await appendFile(log, JSON.stringify(change) + '\n', { mode: 0o600 });
       }
