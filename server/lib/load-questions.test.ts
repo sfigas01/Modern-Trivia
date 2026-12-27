@@ -61,6 +61,11 @@ describe('planLoad', () => {
     expect(plan).toMatchObject({ toLoad: [], alreadyLoaded: 1, problems: [] });
   });
 
+  it('refuses a question whose own words the game would accept', () => {
+    const copied = raw({ question: 'What does QZX stand for?', acceptableAnswers: ['QZX'] });
+    expect(planLoad(batch(copied), liveOf()).problems).toEqual(['1: answer_leakage']);
+  });
+
   it('refuses an id that holds other content', () => {
     const live = { ...raw().question, answer: 'Someone Else' } as unknown as CurrentQuestion;
     expect(planLoad(batch(raw()), liveOf(live)).problems).toHaveLength(1);

@@ -349,7 +349,7 @@ describe("generateQuestions — today's date and topic history (STE-305)", () =>
                 category: 'Entertainment & Pop Culture',
                 difficulty: 'Medium',
                 question: 'Which studio released the film in 2026?',
-                answer: 'A studio',
+                answer: 'Northlight',
                 acceptableAnswers: [],
                 explanation: 'It was released in 2026.',
                 pillar: 'FreshPrints',

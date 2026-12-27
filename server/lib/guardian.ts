@@ -1,7 +1,8 @@
 import OpenAI from 'openai';
 import { insertQuestionSchema, type InsertQuestion, type Question } from '@shared/models/questions';
 import { TRIVIA_AI_REQUEST_CONFIG } from './ai-model-config';
-import { auditQuestionQuality, type QuestionQualityFinding } from './question-quality-audit';
+import { gateQuestions } from './question-gate';
+import type { QuestionQualityFinding } from './question-quality-audit';
 import { batchFactCheck, type FactCheckVerdict } from './verifier';
 import { VALID_CATEGORIES, CATEGORY_SET, LEGACY_CATEGORY_MAP } from '@shared/constants/categories';
 import {
@@ -477,7 +478,7 @@ async function runQaOnSingle(
 ): Promise<PendingQuestion> {
   const id = q.id as string;
   const [auditReport, factCheckReport] = await Promise.all([
-    Promise.resolve(auditQuestionQuality([q])),
+    Promise.resolve(gateQuestions([q])),
     batchFactCheck([{ ...q, id } as unknown as Question], { strategy }),
   ]);
 
@@ -781,7 +782,7 @@ ${buildNegativeExamplesBlock(existingExamples)}${buildStrategyPromptBlock(scope)
   console.info('[guardian] Running QA pipeline', { count: validated.length });
 
   const [auditReport, factCheckReport] = await Promise.all([
-    Promise.resolve(auditQuestionQuality(validated)),
+    Promise.resolve(gateQuestions(validated)),
     batchFactCheck(validated as unknown as Question[], { strategy: scope !== null }),
   ]);
 
