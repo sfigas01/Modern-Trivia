@@ -1,12 +1,13 @@
 /**
  * Production admin API access shared by the scripts that write questions:
- * script/apply-decisions.ts and script/load-questions.ts.
+ * script/apply-decisions.ts and script/load-questions.ts, and by script/close-disputes.ts.
  */
 import { existsSync, readFileSync } from 'fs';
 import { chmod, writeFile } from 'fs/promises';
 import path from 'path';
 
 import type { CurrentQuestion } from '../server/lib/apply-decisions';
+import type { DisputeState } from '../server/lib/close-disputes';
 
 export function parseFlags(argv: string[]): Map<string, string | true> {
   const flags = new Map<string, string | true>();
@@ -97,6 +98,24 @@ export function client(baseUrl: string, apiKey: string) {
       );
       if (!res.ok)
         throw new Error(`PATCH ${field} on ${id.slice(0, 8)} returned HTTP ${res.status}`);
+    },
+    async allDisputes(): Promise<Map<string, DisputeState>> {
+      const res = await withRetry(() => fetch(`${root}/api/disputes`, { headers }));
+      if (!res.ok) throw new Error(`GET /api/disputes returned HTTP ${res.status}`);
+      return new Map(((await res.json()) as DisputeState[]).map((d) => [d.id, d]));
+    },
+    async patchDispute(
+      id: string,
+      change: { status: string; resolutionNote: string | null }
+    ): Promise<void> {
+      const res = await withRetry(() =>
+        fetch(`${root}/api/disputes/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify(change),
+        })
+      );
+      if (!res.ok) throw new Error(`PATCH dispute ${id} returned HTTP ${res.status}`);
     },
   };
 }

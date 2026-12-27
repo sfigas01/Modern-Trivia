@@ -28,6 +28,7 @@
     "load:questions": "node --import tsx script/load-questions.ts",
     "check:library": "node --import tsx script/library-check.ts",
     "check:rules": "node --import tsx script/live-library-rules.ts",
+    "close:disputes": "node --import tsx script/close-disputes.ts",
     "eval:marking": "node --import tsx script/answer-marking-eval.ts",
     "check:overlap": "node --import tsx script/check-overlap.ts",
     "lint": "eslint .",
