@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { insertQuestionSchema } from '../../shared/models/questions';
 import { RETIRED_STATUS, type CurrentQuestion, type FieldEdit } from './apply-decisions';
 import { normalizeText } from './library-check';
-import { auditQuestionQuality } from './question-quality-audit';
+import { gateQuestions } from './question-gate';
 
 export const loadEntrySchema = z
   .object({
@@ -80,7 +80,7 @@ export function planLoad(
     const key = normalizeText(question.question);
     if (texts.has(key)) problems.push(`${row}: this question text is already in the library`);
     texts.set(key, question.id);
-    for (const finding of auditQuestionQuality([question]).findings) {
+    for (const finding of gateQuestions([question]).findings) {
       if (finding.severity === 'high') problems.push(`${row}: ${finding.rule}`);
     }
     toLoad.push(entry);

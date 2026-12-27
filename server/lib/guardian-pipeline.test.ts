@@ -125,6 +125,14 @@ describe('generateSourcedQuestions', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  it('does not add an accepted answer that players could copy from the question', async () => {
+    const { deps } = fakeDeps({
+      taste: () => ({ reviews: [{ ...goodTaste, missingAccepted: ['Widget Museum', 'Ada E'] }] }),
+    });
+    const { questions } = await generateSourcedQuestions(input(), deps);
+    expect(questions[0].acceptableAnswers).toEqual(['Example', 'Ada E']);
+  });
+
   it('delivers a checked question and cuts the explanation sentence no source supports', async () => {
     const { deps } = fakeDeps();
     const { questions, stats } = await generateSourcedQuestions(input(), deps);
